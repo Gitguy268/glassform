@@ -16,6 +16,9 @@ test('fx kit basics', async ({ page }) => {
   await expect(page.locator('#snd')).toHaveAttribute('aria-pressed', 'true')
   expect(await page.evaluate(() => localStorage.getItem('fx-sound'))).toBe('1')
   await expect(page.locator('#stack > *').nth(2)).toHaveAttribute('style', /--i: 2/)
+  // classes added by a later deferred script still get revealed
+  await page.locator('#late').scrollIntoViewIfNeeded()
+  await expect(page.locator('#late')).toHaveClass(/fx-in/)
 })
 
 test('fx kit reduced motion', async ({ page }) => {

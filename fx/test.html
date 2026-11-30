@@ -13,6 +13,7 @@
 </style>
 <script src="fx.js" defer></script>
 <script src="shader-hero.js" defer></script>
+<script src="data:text/javascript,document.getElementById('late').classList.add('fx-rise')" defer></script>
 </head>
 <body class="fx-grain-page">
   <div class="hero" id="hero" data-fx-shader="grain" data-colors="#ff5a1f,#ffd166,#3a0ca3" data-shape="wave">
@@ -26,6 +27,7 @@
   </div>
   <section><div class="fx-stack" id="stack"><div class="card">One</div><div class="card">Two</div><div class="card">Three</div></div></section>
   <section class="fx-marquee" aria-label="logos"><div class="fx-track"><span>alpha</span><span>beta</span><span>gamma</span><span aria-hidden="true">alpha</span><span aria-hidden="true">beta</span><span aria-hidden="true">gamma</span></div></section>
+  <section><div class="card" id="late">Added by a later script</div></section>
   <section><div class="card fx-spotlight fx-rise" id="spot">Spotlight card</div></section>
   <footer><section><div class="fx-footer-word">glassform</div></section></footer>
 </body>

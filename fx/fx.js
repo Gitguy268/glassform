@@ -135,6 +135,10 @@
 
   function init(root = document) { words(root); dots(root); reveal(root) }
   window.fx = { init, scramble, play, sound, dotGlyph, DIGITS }
-  const start = () => { init(); spotlight(); sounds() }
-  document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', start) : start()
+  // Deferred scripts run while readyState is already 'interactive', before later deferred
+  // scripts that may add fx classes, so wait for DOMContentLoaded (or load, if injected late).
+  let started = false
+  const start = () => { if (started) return; started = true; init(); spotlight(); sounds() }
+  if (document.readyState === 'complete') start()
+  else { document.addEventListener('DOMContentLoaded', start, { once: true }); addEventListener('load', start, { once: true }) }
 })()

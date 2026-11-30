@@ -63,5 +63,8 @@
     }), { rootMargin: '200px' })
     els.forEach((el) => io.observe(el))
   }
-  document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', scan) : scan()
+  let scanned = false
+  const once = () => { if (!scanned) { scanned = true; scan() } }
+  if (document.readyState === 'complete') once()
+  else { document.addEventListener('DOMContentLoaded', once, { once: true }); addEventListener('load', once, { once: true }) }
 })()
