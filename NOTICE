@@ -9,6 +9,11 @@ This project contains code from:
   React, Three.js and React Three Fiber packages, the showcase demos and the
   macOS glass runtime probe (docs/upstream/glass_runtime_probe.m).
 
+Paper Shaders (https://github.com/paper-design/shaders), version 0.0.82
+  Copyright 2026 Paper. Apache License 2.0.
+  Used for: fx/vendor/paper-shaders.min.js (grain gradient, mesh gradient, dithering).
+  Powered by Paper Shaders: https://shaders.paper.design
+
 Ideas, no code:
 
   liquid-glass-studio (https://github.com/iyinchao/liquid-glass-studio), commit 36e8ef2
