@@ -88,7 +88,7 @@ body.fx-grain-page::after { position: fixed; z-index: 2147483000; }
 .fx-footer-word {
   font-size: clamp(64px, 18vw, 280px); line-height: .8; font-weight: 800; letter-spacing: -.04em;
   white-space: nowrap; overflow: hidden; user-select: none;
-  background: linear-gradient(currentColor, transparent 92%); -webkit-background-clip: text; background-clip: text; color: transparent;
+  -webkit-mask-image: linear-gradient(#000 10%, transparent 92%); mask-image: linear-gradient(#000 10%, transparent 92%);
 }
 
 /* 12. Pressable buttons: squash on press, quick release (Doherty: answer < 100 ms). */

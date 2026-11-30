@@ -43,8 +43,13 @@
     }
   }
 
+  // Compiling the shader costs ~1-3 s of CPU on a slow phone, so phones, touch-only devices,
+  // Save-Data and low core counts keep the CSS gradient unless the element has data-fx-always.
+  const light = matchMedia('(max-width: 899px), (hover: none)').matches || navigator.connection?.saveData ||
+    (navigator.hardwareConcurrency || 8) < 4
   async function mount(el) {
-    if (el._fxShader || !document.createElement('canvas').getContext('webgl2')) return
+    if (el._fxShader || (light && !el.hasAttribute('data-fx-always'))) return
+    if (!document.createElement('canvas').getContext('webgl2')) return
     try {
       const P = await load(), [frag, u] = uniforms(P, el)
       // ShaderMount throws on images that are still loading (the grain noise texture)
@@ -63,8 +68,10 @@
     }), { rootMargin: '200px' })
     els.forEach((el) => io.observe(el))
   }
+  const idle = (fn) => (window.requestIdleCallback ? requestIdleCallback(fn, { timeout: 2500 }) : setTimeout(fn, 600))
   let scanned = false
-  const once = () => { if (!scanned) { scanned = true; scan() } }
+  // Start after load, when the browser is idle, so the shader never delays the first paint.
+  const once = () => { if (!scanned) { scanned = true; idle(scan) } }
   if (document.readyState === 'complete') once()
-  else { document.addEventListener('DOMContentLoaded', once, { once: true }); addEventListener('load', once, { once: true }) }
+  else addEventListener('load', once, { once: true })
 })()
