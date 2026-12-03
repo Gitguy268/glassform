@@ -13,7 +13,7 @@
     "site": "pnpm --filter @glassform/site build"
   },
   "devDependencies": {
-    "@changesets/cli": "^2.31.0",
+    "@changesets/cli": "^3.1.0",
     "@playwright/test": "1.65.1",
     "pngjs": "7.0.0"
   }
