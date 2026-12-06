@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>fx test page</title>
+<link rel="stylesheet" href="fx.css">
+<style>
+  body { margin: 0; font: 16px/1.5 system-ui, sans-serif; background: #0d0d0f; color: #f4f1ea; }
+  section { padding: 64px 24px; max-width: 900px; margin: auto; }
+  .hero { min-height: 60vh; display: grid; place-items: center; text-align: center; border-radius: 24px; margin: 16px; }
+  .card { background: #1b1b20; border-radius: 18px; padding: 32px; min-height: 160px; }
+  button { font: inherit; padding: 10px 18px; border-radius: 999px; border: 1px solid #555; background: #222; color: inherit; cursor: pointer; }
+</style>
+<script src="fx.js" defer></script>
+<script src="shader-hero.js" defer></script>
+<script src="data:text/javascript,document.getElementById('late').classList.add('fx-rise')" defer></script>
+</head>
+<body class="fx-grain-page">
+  <div class="hero" id="hero" data-fx-shader="grain" data-colors="#ff5a1f,#ffd166,#3a0ca3" data-shape="wave">
+    <div>
+      <h1 id="words" data-fx-words>Small tools that feel good</h1>
+      <p id="scr" data-fx-scramble="500">scramble me</p>
+      <p id="dots" data-fx-dots style="font-size:48px">2026</p>
+      <button id="snd" data-fx-sound-toggle class="fx-press">Sounds</button>
+      <button id="clk" data-fx-sound="click" class="fx-press">Click</button>
+    </div>
+  </div>
+  <section><div class="fx-stack" id="stack"><div class="card">One</div><div class="card">Two</div><div class="card">Three</div></div></section>
+  <section class="fx-marquee" aria-label="logos"><div class="fx-track"><span>alpha</span><span>beta</span><span>gamma</span><span aria-hidden="true">alpha</span><span aria-hidden="true">beta</span><span aria-hidden="true">gamma</span></div></section>
+  <section><div class="card" id="late">Added by a later script</div></section>
+  <section><div class="card fx-spotlight fx-rise" id="spot">Spotlight card</div></section>
+  <footer><section><div class="fx-footer-word">glassform</div></section></footer>
+</body>
+</html>
