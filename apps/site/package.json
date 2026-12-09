@@ -15,7 +15,7 @@
     "@react-three/fiber": "^9.6.1",
     "@use-gesture/react": "^10.3.1",
     "leva": "^0.10.1",
-    "lucide-react": "^1.84.0",
+    "lucide-react": "^1.88.0",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
     "three": "^0.187.0",
