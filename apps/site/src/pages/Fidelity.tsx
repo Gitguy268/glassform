@@ -75,7 +75,7 @@ export default function Fidelity() {
       )}
 
       <h2>Native filter values</h2>
-      <p>Read from the <code>glassBackground</code> filter behind SwiftUI&rsquo;s <code>.glassEffect()</code> on macOS 27.2.1. The presets use them as they are:</p>
+      <p>Read from the <code>glassBackground</code> filter behind SwiftUI&rsquo;s <code>.glassEffect()</code> on macOS 27.2.1. The presets use these face values, except for clear glass, where a saturation of 1.11 matched the captures better than 1.06:</p>
       <div className="table-wrap">
         <table>
           <thead><tr><th>Preset</th><th>Lens strength</th><th>Lens depth</th><th>Face white / black</th><th>Saturation</th><th>Max luma</th></tr></thead>

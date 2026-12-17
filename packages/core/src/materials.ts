@@ -57,8 +57,8 @@ export type MaterialParameters = Required<
 
 /**
  * Presets for the native recipe (native-glass.ts). Face levels, saturation and
- * luma caps are the ones macOS 27.2 puts in its `glassBackground` filter; the
- * rest was measured from active windows, see docs/PROGRESS.md.
+ * luma caps are the ones macOS 27.2 puts in its `glassBackground` filter (except clear
+ * saturation, 1.06 there); the rest was measured from active windows, see docs/PROGRESS.md.
  */
 const BASE: MaterialParameters = {
   // Radii here are about 2.2 sigma: the wide layer of regular glass is a 15 pt Gaussian.
