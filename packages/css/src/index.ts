@@ -1,5 +1,6 @@
-import { resolveMaterial, type GlassAppearance, type GlassVariant, type MaterialParameters, type RgbaColor } from '@glassform/core'
+import { CORNER_EXPONENT_GAIN, CORNER_EXTENT_GAIN, resolveCorner, resolveMaterial, type GlassAppearance, type GlassOptics, type GlassVariant, type MaterialParameters, type RgbaColor } from '@glassform/core'
 import { buildDisplacementPixels, displacementMapUrl } from './displacement'
+import { nativeLook, writeNativeFilter } from './native'
 
 export { buildDisplacementPixels, displacementMapUrl, roundedRectDistance, bezelSlope } from './displacement'
 export type { DisplacementMapOptions } from './displacement'
@@ -84,6 +85,25 @@ export function levelsToCss(whiteLevel: number, blackLevel: number) {
   return { contrast: c, brightness: k }
 }
 
+const POINTER_GLOW =
+  'radial-gradient(circle at var(--glassform-x, 50%) var(--glassform-y, 50%), ' +
+  'rgba(255,255,255,var(--glassform-glow, 0)) 0%, rgba(255,255,255,0) 60%)'
+
+/** Apple's continuous corner where `corner-shape` exists, a plain arc elsewhere. */
+function cornerStyle(width: number, height: number, cornerRadius: number, smoothing: number) {
+  const { radius, smoothingX, smoothingY } = resolveCorner(width / 2, height / 2, cornerRadius, smoothing)
+  // CSS has one exponent for both axes, so capsule ends are closer as plain arcs.
+  if (Math.min(smoothingX, smoothingY) === 0 || !globalThis.CSS?.supports?.('corner-shape', 'superellipse(1.5)')) {
+    return { borderRadius: `${cornerRadius}px`, cornerShape: '' }
+  }
+  const extent = (amount: number) => `${(radius * (1 + CORNER_EXTENT_GAIN * amount)).toFixed(2)}px`
+  const exponent = 2 + (CORNER_EXPONENT_GAIN * (smoothingX + smoothingY)) / 2
+  return {
+    borderRadius: `${extent(smoothingX)} / ${extent(smoothingY)}`,
+    cornerShape: `superellipse(${Math.log2(exponent).toFixed(3)})`,
+  }
+}
+
 function resolveAppearance(appearance: CssGlassOptions['appearance']): GlassAppearance {
   if (appearance === 'light' || appearance === 'dark') {
     return appearance
@@ -96,7 +116,7 @@ function makeLayer(name: string) {
   layer.dataset.glassformLayer = name
   layer.setAttribute('aria-hidden', 'true')
   layer.style.cssText =
-    'position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-sizing:border-box;z-index:-1'
+    'position:absolute;inset:0;border-radius:inherit;corner-shape:inherit;pointer-events:none;box-sizing:border-box;z-index:-1'
   return layer
 }
 
@@ -113,6 +133,7 @@ export function glass(element: HTMLElement, options: CssGlassOptions = {}): CssG
     boxShadow: element.style.boxShadow,
     transition: element.style.transition,
     transform: element.style.transform,
+    borderRadius: element.style.borderRadius,
   }
   if (getComputedStyle(element).position === 'static') {
     element.style.position = 'relative'
@@ -129,6 +150,9 @@ export function glass(element: HTMLElement, options: CssGlassOptions = {}): CssG
   const tint = makeLayer('tint')
   const rim = makeLayer('rim')
   const light = makeLayer('light')
+  rim.style.setProperty('mask', 'linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0)')
+  rim.style.setProperty('-webkit-mask', 'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)')
+  rim.style.setProperty('-webkit-mask-composite', 'xor')
   element.prepend(backdrop, tint, light, rim)
 
   let filter: SVGFilterElement | null = null
@@ -174,6 +198,72 @@ export function glass(element: HTMLElement, options: CssGlassOptions = {}): CssG
     return Number.isFinite(parsed) ? Math.min(parsed, Math.min(width, height) / 2) : 0
   }
 
+  /** Draws the native recipe: fully in an SVG filter where that works, with stacked backdrop filters elsewhere. */
+  const applyNative = (material: MaterialParameters & { optics: GlassOptics }, width: number, height: number, radius: number) => {
+    const look = nativeLook(material, width, height, radius)
+    refracting = (current.refraction ?? 'auto') !== 'none' &&
+      (current.refraction === 'svg' || supportsSvgBackdropFilter())
+    const { black, white, chroma } = look.face
+    const levels = levelsToCss(white, black)
+    const setBackdrop = (layer: HTMLElement, value: string) => {
+      layer.style.backdropFilter = value
+      layer.style.setProperty('-webkit-backdrop-filter', value)
+    }
+    if (refracting) {
+      ensureFilter()
+      const map = {
+        width, height, cornerRadius: radius, cornerSmoothing: current.cornerSmoothing ?? 0.6, bezelWidth: look.height, nativeFan: look.fan,
+      }
+      const key = JSON.stringify([map, material])
+      if (filter && key !== lastMapKey) {
+        lastMapKey = key
+        filter.setAttribute('width', String(width))
+        filter.setAttribute('height', String(height))
+        // The map is normalised to its largest offset, which is slightly below 1 on small maps.
+        const { maxSlope } = buildDisplacementPixels({ ...map, scale: 0.5 })
+        writeNativeFilter(filter, { ...look, amount: look.amount * maxSlope }, displacementMapUrl(map), width, height)
+      }
+      backdrop.style.backdropFilter = `url(#${id})`
+      backdrop.style.opacity = ''
+      setBackdrop(tint, '')
+      tint.style.background = 'transparent'
+    } else {
+      // A blurred layer over the untouched page stands in for the sharp and wide
+      // layers of the recipe; the next layer recolours both.
+      setBackdrop(backdrop, `blur(${look.wideSigma.toFixed(2)}px)`)
+      backdrop.style.opacity = look.extend === 0 ? '0.5' : '0.8'
+      setBackdrop(
+        tint,
+        `saturate(${(chroma(0.4) / Math.max(white - black, 0.01)).toFixed(3)}) ` +
+          `contrast(${levels.contrast.toFixed(3)}) brightness(${levels.brightness.toFixed(3)})`,
+      )
+      tint.style.background = look.tintColor.a > 0 ? cssColor(look.tintColor) : 'transparent'
+    }
+
+    // Rim light from above and below, following how far the edge turns away.
+    const veil = (alpha: number) => `rgba(255,255,255,${Math.min(Math.max(alpha, 0), 1).toFixed(3)})`
+    const strength = look.rim * material.specularOpacity
+    const stops = look.rimStops.map(([y, share]) => [y, veil(1.2 * strength * share)] as const)
+    rim.style.padding = '1px'
+    rim.style.background = `linear-gradient(180deg, ${[
+      ...stops.map(([y, color]) => `${color} ${y.toFixed(1)}px`),
+      ...[...stops].reverse().map(([y, color]) => `${color} calc(100% - ${y.toFixed(1)}px)`),
+    ].join(', ')})`
+
+    const glow = veil(look.rim * material.keyLightAmount)
+    light.style.boxShadow = `inset 0 2.5px 3px -1.5px ${glow}, inset 0 -2.5px 3px -1.5px ${glow}`
+    light.style.background = current.interactive ? POINTER_GLOW : 'none'
+
+    const { r, g, b } = material.shadowColor
+    element.style.boxShadow = [
+      `0 0 0 0.5px rgba(0,0,0,${(0.18 * Math.min(material.specularOpacity, 1)).toFixed(3)})`,
+      look.shadowAlpha > 0
+        ? `${material.shadowOffsetX}px ${material.shadowOffsetY}px ${(look.shadowBlur * 0.9).toFixed(1)}px ${material.shadowSpread}px ${cssColor({ r, g, b, a: look.shadowAlpha })}`
+        : '',
+      previous.boxShadow,
+    ].filter(Boolean).join(', ')
+  }
+
   const apply = () => {
     const appearance = resolveAppearance(current.appearance)
     const material = { ...resolveMaterial({ variant: current.variant, tint: current.tint, appearance }), ...current.params }
@@ -182,7 +272,12 @@ export function glass(element: HTMLElement, options: CssGlassOptions = {}): CssG
     const height = Math.max(1, Math.round(rect.height))
     const radius = radiusFor(width, height)
     if (current.cornerRadius !== 'auto' && current.cornerRadius !== undefined) {
-      element.style.borderRadius = `${radius}px`
+      Object.assign(element.style, cornerStyle(width, height, radius, current.cornerSmoothing ?? 0.6))
+    }
+
+    if (material.optics) {
+      applyNative({ ...material, optics: material.optics }, width, height, radius)
+      return
     }
 
     const levels = levelsToCss(material.whiteLevel, material.blackLevel)
@@ -193,9 +288,10 @@ export function glass(element: HTMLElement, options: CssGlassOptions = {}): CssG
     let urlPart = ''
     if (wantsSvg) {
       ensureFilter()
-      const key = `${width}x${height}r${radius}s${current.cornerSmoothing ?? 0.6}b${material.bezelWidth}`
+      const key = `tuned ${width}x${height}r${radius}s${current.cornerSmoothing ?? 0.6}b${material.bezelWidth}`
       if (key !== lastMapKey && feImage && filter && feMap) {
         lastMapKey = key
+        filter.replaceChildren(feImage, feMap)
         const options = {
           width,
           height,
@@ -220,6 +316,10 @@ export function glass(element: HTMLElement, options: CssGlassOptions = {}): CssG
     const backdropFilter =
       `${urlPart}blur(${material.blur.toFixed(2)}px) saturate(${material.saturation.toFixed(3)}) ` +
       `contrast(${levels.contrast.toFixed(3)}) brightness(${levels.brightness.toFixed(3)})`
+    backdrop.style.opacity = ''
+    tint.style.backdropFilter = ''
+    tint.style.removeProperty('-webkit-backdrop-filter')
+    light.style.boxShadow = ''
     backdrop.style.backdropFilter = backdropFilter
     backdrop.style.setProperty('-webkit-backdrop-filter', backdropFilter.replace(urlPart, ''))
     tint.style.background = material.tint.a > 0 ? cssColor(material.tint) : 'transparent'
@@ -233,9 +333,6 @@ export function glass(element: HTMLElement, options: CssGlassOptions = {}): CssG
     rim.style.background =
       `linear-gradient(${angle}deg, rgba(255,255,255,${specular.toFixed(3)}) 0%, rgba(255,255,255,0) 38%, ` +
       `rgba(255,255,255,0) 62%, rgba(255,255,255,${opposite.toFixed(3)}) 100%)`
-    rim.style.setProperty('mask', 'linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0)')
-    rim.style.setProperty('-webkit-mask', 'linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)')
-    rim.style.setProperty('-webkit-mask-composite', 'xor')
 
     // Key light: broad inner glow on the lit side, plus the interactive highlight.
     const keyAngle = 90 - (material.keyLightAngle * 180) / Math.PI
@@ -245,10 +342,7 @@ export function glass(element: HTMLElement, options: CssGlassOptions = {}): CssG
       `linear-gradient(${keyAngle}deg, rgba(255,255,255,${keyAlpha.toFixed(3)}) 0px, rgba(255,255,255,0) ${keyDepth.toFixed(1)}px)`,
     ]
     if (current.interactive) {
-      layers.unshift(
-        'radial-gradient(circle at var(--glassform-x, 50%) var(--glassform-y, 50%), ' +
-          'rgba(255,255,255,var(--glassform-glow, 0)) 0%, rgba(255,255,255,0) 60%)',
-      )
+      layers.unshift(POINTER_GLOW)
     }
     light.style.background = layers.join(', ')
 
@@ -340,6 +434,8 @@ export function glass(element: HTMLElement, options: CssGlassOptions = {}): CssG
       element.style.zIndex = previous.zIndex
       element.style.boxShadow = previous.boxShadow
       element.style.transform = previous.transform
+      element.style.borderRadius = previous.borderRadius
+      element.style.removeProperty('corner-shape')
       delete element.dataset.glassform
     },
   }

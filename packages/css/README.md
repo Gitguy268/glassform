@@ -2,7 +2,9 @@
 
 Liquid glass over ordinary page content: text, scrolling lists, video. No canvas and no GPU context, so you can use as many surfaces as you like.
 
-It applies the same material presets as the GPU renderer through `backdrop-filter` (blur, saturation and black/white levels), a tint layer, a gradient rim facing the light, a key light and a shadow. On Chromium it also refracts: an SVG `feDisplacementMap` bends the content at the rim, using a map built from the renderer's squircle SDF and bezel profile. Firefox and Safari parse `backdrop-filter: url()` but do not render it, so they get blur, colour and light without the lens.
+It draws the same macOS recipe as the GPU renderer. In Chromium one SVG filter does nearly all of it: the lens, the blur layers, the face curve and the tint, with `corner-shape` for continuous corners. Firefox and Safari parse `backdrop-filter: url()` but do not render it, so they get stacked blur and colour filters, the rim light and the shadow, without the lens.
+
+Against 41 captures of SwiftUI glass it scores a mean ΔE2000 of 1.47 with the SVG filter and 3.16 without (the GPU renderer scores 0.57).
 
 ## Install
 

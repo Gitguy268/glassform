@@ -29,20 +29,19 @@ type BackdropId = keyof typeof BACKDROPS
 
 type Tunable = Pick<MaterialParameters,
   'blur' | 'bezelWidth' | 'thickness' | 'displacementFactor' | 'dispersion' | 'saturation' |
-  'whiteLevel' | 'blackLevel' | 'specularOpacity' | 'keyLightAmount' | 'reflectionOffset'>
+  'whiteLevel' | 'blackLevel' | 'specularOpacity' | 'keyLightAmount'>
 
 const SLIDERS: Array<[keyof Tunable, string, number, number, number]> = [
-  ['blur', 'Blur', 0, 30, 0.5],
-  ['bezelWidth', 'Bezel width', 2, 80, 1],
-  ['thickness', 'Thickness', 0, 120, 1],
+  ['blur', 'Blur', 0, 60, 0.5],
+  ['bezelWidth', 'Lens depth (max)', 2, 60, 1],
+  ['thickness', 'Lens strength (max)', 0, 120, 1],
   ['displacementFactor', 'Refraction', 0, 3, 0.05],
   ['dispersion', 'Dispersion', 0, 0.3, 0.005],
   ['saturation', 'Saturation', 0, 2.5, 0.05],
   ['whiteLevel', 'White level', 0.5, 1.6, 0.01],
-  ['blackLevel', 'Black level', 0, 0.4, 0.01],
+  ['blackLevel', 'Black level', 0, 0.8, 0.01],
   ['specularOpacity', 'Rim light', 0, 1, 0.01],
-  ['keyLightAmount', 'Key light', 0, 1, 0.01],
-  ['reflectionOffset', 'Reflection offset', 0, 40, 1],
+  ['keyLightAmount', 'Rim glow', 0, 1, 0.01],
 ]
 
 type ShapeState = { id: string; x: number; y: number; w: number; h: number; r: number }
@@ -132,7 +131,7 @@ export default function Playground() {
                     {shapes.map((shape) => (
                       <Transform key={shape.id} x={shape.x} y={shape.y}>
                         <Frame width={shape.w} height={shape.h}>
-                          <Glass cornerRadius={shape.r} cornerSmoothing={shape.id === 'card' ? 0.6 : 0} pointerEvents {...handlers(shape)} />
+                          <Glass cornerRadius={shape.r} pointerEvents {...handlers(shape)} />
                         </Frame>
                       </Transform>
                     ))}

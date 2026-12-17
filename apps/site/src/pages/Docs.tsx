@@ -57,11 +57,14 @@ export function Player({ cover }) {
         <summary>GlassContainer props</summary>
         <p><code>material</code> sets SwiftUI-style defaults: <code>{`{ variant: 'regular' | 'clear' | 'identity', tint: '#0a84ff', appearance: 'light' | 'dark' }`}</code>.
           Any prop you pass wins over the material.</p>
-        <p>Shape and merging: <code>spacing</code>, <code>bezelWidth</code>, <code>surfaceProfile</code> (<code>'convex' | 'concave' | 'lip'</code>).
-          Optics: <code>blur</code>, <code>thickness</code>, <code>displacementFactor</code>, <code>displacementBlur</code>, <code>ior</code>, <code>dispersion</code>.
+        <p><code>optics</code> picks the macOS recipe (<code>'regular-light' | 'regular-dark' | 'clear'</code>) and is set by the material. The recipe scales the lens, shadow and
+          contrast with the size of each shape; <code>thickness</code> and <code>bezelWidth</code> are then the largest lens strength and depth, and the props marked * do nothing.
+          <code>{`optics={null}`}</code>, the default without a material, gives you the hand-tunable lens.</p>
+        <p>Shape and merging: <code>spacing</code>, <code>bezelWidth</code>, <code>surfaceProfile</code>* (<code>'convex' | 'concave' | 'lip'</code>).
+          Optics: <code>blur</code>, <code>thickness</code>, <code>displacementFactor</code>, <code>displacementBlur</code>*, <code>ior</code>*, <code>dispersion</code>.
           Colour: <code>tint</code>, <code>saturation</code>, <code>whiteLevel</code>, <code>blackLevel</code>.
-          Light: <code>lightDirection</code>, <code>specularStrength</code>, <code>specularWidth</code>, <code>specularOpacity</code>, <code>oppositeSpecularStrength</code>,
-          <code>reflectionOffset</code>, <code>keyLightAmount</code>, <code>keyLightAngle</code>, <code>keyLightSpread</code>, <code>keyLightHeight</code>.
+          Light: <code>lightDirection</code>*, <code>specularStrength</code>*, <code>specularWidth</code>*, <code>specularOpacity</code>, <code>oppositeSpecularStrength</code>*,
+          <code>reflectionOffset</code>*, <code>keyLightAmount</code>, <code>keyLightAngle</code>*, <code>keyLightSpread</code>*, <code>keyLightHeight</code>*.
           Shadow: <code>shadowColor</code>, <code>shadowOffsetX</code>, <code>shadowOffsetY</code>, <code>shadowBlur</code>, <code>shadowSpread</code>.</p>
       </details>
       <details>

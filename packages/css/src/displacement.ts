@@ -3,9 +3,10 @@
  * `backdrop-filter: url(#filter)`; Firefox and WebKit parse it but do not).
  * The idea comes from shuding/liquid-glass (MIT): encode a per-pixel offset in
  * the red/green channels and let feDisplacementMap move the backdrop. Here the
- * offset follows the same squircle SDF and convex bezel profile as the GPU
- * renderer, so the CSS tier bends light the same way at the edges.
+ * offset follows the same outline and lens as the GPU renderer, so the CSS tier
+ * bends light the same way at the edges.
  */
+import { CORNER_EXPONENT_GAIN, CORNER_EXTENT_GAIN, CORNER_REACH_GAIN, resolveCorner } from '@glassform/core'
 
 /** Shape and optics used to build one map. */
 export type DisplacementMapOptions = {
@@ -16,16 +17,10 @@ export type DisplacementMapOptions = {
   cornerSmoothing: number
   /** Width of the refracting rim in CSS pixels. */
   bezelWidth: number
+  /** Native lens instead of the convex bezel; the value turns its direction towards the centre (0 or 0.5). */
+  nativeFan?: number
   /** Device pixel ratio of the generated image (1 keeps it cheap). */
   scale?: number
-}
-
-const CIRCULAR_EXPONENT = 2
-// Same as @glassform/core corner-smoothing: smoothing 0.6 maps to exponent 4.
-const SMOOTHING_EXPONENT_DELTA = (4 - CIRCULAR_EXPONENT) / 0.6
-
-function superellipseLength(x: number, y: number, exponent: number) {
-  return (Math.abs(x) ** exponent + Math.abs(y) ** exponent) ** (1 / exponent)
 }
 
 /** Signed distance to a (smoothed) rounded rectangle centred on the origin. */
@@ -37,13 +32,38 @@ export function roundedRectDistance(
   radius: number,
   smoothing: number,
 ) {
-  const limit = Math.min(halfWidth, halfHeight)
-  const r = Math.min(Math.max(radius, 0), limit)
-  const qx = Math.abs(x) - halfWidth + r
-  const qy = Math.abs(y) - halfHeight + r
-  const fits = radius > 1e-4 ? Math.max(limit / radius - 1, 0) : 0
-  const exponent = CIRCULAR_EXPONENT + Math.min(Math.max(smoothing, 0), 1, fits) * SMOOTHING_EXPONENT_DELTA
-  return superellipseLength(Math.max(qx, 0), Math.max(qy, 0), exponent) + Math.min(Math.max(qx, qy), 0) - r
+  const corner = resolveCorner(halfWidth, halfHeight, radius, smoothing)
+  const edgeX = Math.abs(x) - halfWidth
+  const edgeY = Math.abs(y) - halfHeight
+  const extentX = corner.radius * (1 + CORNER_EXTENT_GAIN * corner.smoothingX)
+  const extentY = corner.radius * (1 + CORNER_EXTENT_GAIN * corner.smoothingY)
+  const ax = (edgeX + extentX) / extentX
+  const ay = (edgeY + extentY) / extentY
+  if (Math.min(ax, ay) <= 0) {
+    return Math.max(edgeX, edgeY)
+  }
+  // First-order distance, exact for arcs and within a pixel near smoothed corners.
+  const px = 2 + CORNER_EXPONENT_GAIN * corner.smoothingX
+  const py = 2 + CORNER_EXPONENT_GAIN * corner.smoothingY
+  const mean = (px + py) / 2
+  const sum = ax ** px + ay ** py
+  const f = sum ** (1 / mean)
+  const slope = (f / (mean * sum)) * Math.hypot((px * ax ** (px - 1)) / extentX, (py * ay ** (py - 1)) / extentY)
+  return (f - 1) / slope
+}
+
+/** Direction the native lens bends along at a point (see roundRectNormal in core's shaders.ts). */
+function nativeNormal(x: number, y: number, halfWidth: number, halfHeight: number, radius: number, smoothing: number, fan: number) {
+  const corner = resolveCorner(halfWidth, halfHeight, radius, smoothing)
+  const reach = corner.radius * (1 + CORNER_REACH_GAIN * Math.min(corner.smoothingX, corner.smoothingY))
+  const qx = Math.abs(x) - halfWidth + reach
+  const qy = Math.abs(y) - halfHeight + reach
+  const length = Math.hypot(qx, qy) || 1
+  const [nx, ny] = Math.min(qx, qy) > 0 ? [qx / length, qy / length] : qx >= qy ? [1, 0] : [0, 1]
+  const vx = (x < 0 ? -nx : nx) * (1 - fan) + (x / halfWidth) * fan
+  const vy = (y < 0 ? -ny : ny) * (1 - fan) + (y / halfHeight) * fan
+  const size = Math.hypot(vx, vy) || 1
+  return [vx / size, vy / size]
 }
 
 /** Slope of the convex squircle bezel at progress `t` (0 = edge, 1 = flat). */
@@ -78,7 +98,13 @@ export function buildDisplacementPixels(options: DisplacementMapOptions) {
       let oy = 0
       if (d < 0) {
         const inward = -d
-        if (inward < bezel) {
+        if (inward < bezel && options.nativeFan !== undefined) {
+          const u = 1 - inward / bezel
+          const bend = 1 - Math.sqrt(1 - u * u)
+          const [nx, ny] = nativeNormal(x, y, halfWidth, halfHeight, options.cornerRadius, options.cornerSmoothing, options.nativeFan)
+          ox = -nx * bend
+          oy = -ny * bend
+        } else if (inward < bezel) {
           const e = 0.5
           const gx = roundedRectDistance(x + e, y, halfWidth, halfHeight, options.cornerRadius, options.cornerSmoothing) -
             roundedRectDistance(x - e, y, halfWidth, halfHeight, options.cornerRadius, options.cornerSmoothing)

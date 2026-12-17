@@ -27,15 +27,23 @@ export const GlobalsLayout = structLayout({
   face: vec4('saturation', 'whiteLevel', 'blackLevel', 'maxLuma'),
   keyLight: vec4('x', 'y', 'cosHalfSpread', 'amount'),
   keyLight2: vec4('height', 'colorBias'),
+  optics: vec4('enabled', 'pxPerPt', 'extend', 'bodyMix'),
+  opticsFace: vec4('fill', 'chroma', 'ring', 'hairlineBase'),
+  opticsLift: vec4('constant', 'luma', 'lumaSquared', 'chroma'),
+  opticsRim: vec4('gain', 'luma', 'offset', 'spill'),
+  opticsShadow: vec4('base', 'growth'),
+  tintSlope: vec4('r', 'g', 'b', 'perChannel'),
+  tintOffset: vec4('r', 'g', 'b'),
 })
 
 /** Storage layout for one glass shape's inverse transform and geometry. */
 export const ShapeDataLayout = structLayout({
   inverse0: vec4('a', 'c', 'e', 'minimumScale'),
   inverse1: vec4('b', 'd', 'f', 'cornerRadius'),
-  geometry: vec4('halfWidth', 'halfHeight', 'cornerSmoothing'),
-  contentRange: vec4('start', 'count'),
+  geometry: vec4('halfWidth', 'halfHeight', 'cornerSmoothingX', 'cornerSmoothingY'),
+  contentRange: vec4('start', 'count', 'fan'),
   submersionGrid: vec4('offset', 'columns', 'rows'),
+  optics: vec4('amount', 'height', 'growth', 'cap'),
 })
 
 /** Packed blend-support submersion values. Each entry stores four grid cells. */
