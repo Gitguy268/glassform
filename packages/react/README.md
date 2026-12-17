@@ -126,6 +126,8 @@ import { Glass, GlassContainer, Html } from '@glassform/react'
 | Color and shadow | `tint`, `shadowColor`, `shadowOffsetX`, `shadowOffsetY`, `shadowBlur`, `shadowSpread` |
 | Compositing and React | `opacity`, `zIndex`, `children`, `ref`, `transition` |
 
+`material` also sets `optics`, the macOS glass recipe (`'regular-light'`, `'regular-dark'` or `'clear'`). `optics={null}`, the default without a material, gives you the hand-tunable lens. See the [core README](../core/README.md#container-options) for the properties each one reads.
+
 `Glass` shape props include uniform `cornerRadius` and analytic `cornerSmoothing`:
 
 ```tsx
@@ -135,7 +137,7 @@ import { Glass, GlassContainer, Html } from '@glassform/react'
 />
 ```
 
-`cornerSmoothing={0}` produces circular rounded-rectangle corners. Higher values use a fuller p-norm corner curve; the default `0.6` is tuned for an iOS-like squircle. Very constrained corners automatically reduce smoothing back toward a circular shape.
+`cornerSmoothing={0}` produces circular rounded-rectangle corners. The default `0.6` follows Apple's continuous corner, measured from SwiftUI shapes. Each side is smoothed as far as it has room, so a capsule eases into its long sides and a circle stays a circle.
 
 `Glass` props are `children`, `ref`, `cornerRadius`, `cornerSmoothing`, `pointerEvents`, `zIndex`, `onHover`, `onPress`, `onClick`, `onPointerEnter`, `onPointerLeave`, `onPointerMove`, `onPointerDown`, `onPointerUp`, `onPointerCancel`, and `transition`. Pointer handlers receive `GlassPointerEvent`; `onHover` and `onPress` receive booleans.
 

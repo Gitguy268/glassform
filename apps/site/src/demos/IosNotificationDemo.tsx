@@ -238,14 +238,8 @@ function NotificationScene({ nightMode }: { nightMode: boolean }) {
       <Frame maxWidth={Infinity} maxHeight={Infinity}>
         <GlassContainer
           blendSupportGating={false}
-          blur={12}
+          material={{ variant: 'regular', appearance: 'dark' }}
           spacing={10}
-          bezelWidth={18}
-          tint={ nightMode ? { r: 0.7, g: 0.7, b: 0.7, a: 0.22 } : { r: 0.82, g: 0.92, b: 0.95, a: 0.22 }}
-          shadowColor={{ r: 0, g: 0, b: 0, a: 0.2 }}
-          shadowOffsetY={7}
-          shadowBlur={21}
-          specularOpacity={0.6}
         >
           <ZStack alignment="center">
             <Transform x={OPTIONS_X} origin={{ x: 0.5, y: 0.5 }}>

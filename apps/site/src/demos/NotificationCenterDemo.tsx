@@ -301,16 +301,7 @@ function NotificationCenterScene() {
             blendSupportGating={false}
             opacity={appIconsVisible ? 1 : 0}
             transition={{ opacity: APP_ICON_OPACITY_TRANSITION }}
-            blur={8}
-            bezelWidth={20}
-            thickness={90}
-            displacementBlur={6}
-            tint={{ r: 1, g: 1, b: 1, a: 0.1 }}
-            shadowColor={{ r: 0, g: 0, b: 0, a: 0.05 }}
-            shadowOffsetY={10}
-            shadowBlur={24}
-            specularOpacity={0.2}
-            specularFalloff={1}
+            material={{ variant: 'clear' }}
           >
             <Glass cornerRadius={36}>
               <Padding insets={{ horizontal: 18, vertical: 18 }}>
@@ -385,14 +376,7 @@ function NotificationCenterScene() {
       <Frame maxWidth={Infinity} maxHeight={Infinity}>
         <GlassContainer
           blendSupportGating={false}
-          blur={4}
-          thickness={20}
-          bezelWidth={10}
-          tint={{ r: 1, g: 1, b: 1, a: 0.18 }}
-          shadowColor={{ r: 0, g: 0, b: 0, a: 0.16 }}
-          shadowOffsetY={10}
-          shadowBlur={22}
-          specularOpacity={0.5}
+          material={{ variant: 'clear' }}
         >
           <Transform
             ref={controlsTransformRef}

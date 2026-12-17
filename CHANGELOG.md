@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Regular and clear glass now follow the recipe macOS uses for active windows: size-dependent lens, layered blur, face curve, rim light, tint matrix, shadow and continuous corners. Mean ΔE2000 against SwiftUI is 0.57 (was 6.86 against the same captures), SSIM 0.988 (was 0.842).
+- The old reference captures showed an inactive window. They are replaced by 41 captures of active windows, taken without Screen Recording permission.
+- `optics` on `Container` and `GlassContainer` selects the recipe; `null` keeps the hand-tunable lens.
+- The CSS tier uses the same recipe, through one SVG filter in Chromium, and `corner-shape` where it exists.
+- `cornerSmoothing` follows Apple's continuous corner on each side separately, so capsules no longer need `0`.
+- Changed: material presets have new `blur`, `thickness`, `bezelWidth` and light values, and tint alpha is used at full strength. Overrides written for the old presets may need new values.
+- Removed: `fidelity/tune.mjs`, `GENERATED_PRESETS_INFO`.
+- Fixed: type bundling (TypeScript pinned to 6.0) and the Three.js browser test after a dependency update.
+
 ## 0.1.0 (unreleased)
 
 First version.

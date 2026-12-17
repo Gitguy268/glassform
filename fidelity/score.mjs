@@ -1,5 +1,5 @@
 // Scores glassform against native SwiftUI captures.
-//   node fidelity/score.mjs [--engines chromium-webgpu,chromium-webgl2,firefox,webkit] [--scenes id,id] [--params json]
+//   node fidelity/score.mjs [--engines chromium-webgpu,chromium-webgl2,chromium-css,chromium-css-blur,firefox,webkit] [--scenes id,id] [--params json]
 // Writes fidelity/out/<engine>/<scene>.png, fidelity/out/report.html and
 // fidelity/report.json (summary, committed).
 import { mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs'
@@ -17,6 +17,8 @@ const args = Object.fromEntries(process.argv.slice(2).reduce((acc, value, index,
 export const ENGINES = {
   'chromium-webgpu': { type: chromium, args: ['--enable-unsafe-webgpu', '--use-angle=metal'], backend: 'webgpu' },
   'chromium-webgl2': { type: chromium, args: ['--use-angle=metal'], backend: 'webgl2' },
+  'chromium-css': { type: chromium, args: ['--use-angle=metal'], backend: 'css' },
+  'chromium-css-blur': { type: chromium, args: ['--use-angle=metal'], backend: 'css&refraction=none' },
   firefox: { type: firefox, args: [], backend: 'auto' },
   webkit: { type: webkit, args: [], backend: 'auto' },
 }
@@ -43,9 +45,9 @@ export async function openEngine(name, port = 5199) {
 }
 
 /** Renders a scene and returns its PNG (720x480). */
-export async function renderScene(page, id, params = {}, presets = null) {
-  await page.evaluate(([sceneId, p, pr]) => window.__show(sceneId, p, pr), [id, params, presets])
-  const buffer = await page.locator('canvas').screenshot({ type: 'png' })
+export async function renderScene(page, id, params = {}) {
+  await page.evaluate(([sceneId, p]) => window.__show(sceneId, p), [id, params])
+  const buffer = await page.screenshot({ type: 'png' })
   const png = PNG.sync.read(buffer)
   return { buffer, image: { width: png.width, height: png.height, data: new Uint8ClampedArray(png.data) } }
 }
@@ -57,7 +59,8 @@ async function main() {
   const params = args.params ? JSON.parse(args.params) : {}
   const server = await startServer(5199)
   const results = {}
-  for (const engineName of engines) {
+  // Engines are independent, so they run side by side.
+  await Promise.all(engines.map(async (engineName) => {
     const { browser, page, backend } = await openEngine(engineName)
     mkdirSync(`${root}out/${engineName}`, { recursive: true })
     results[engineName] = { backend, scenes: {} }
@@ -79,7 +82,7 @@ async function main() {
       }
     }
     console.log(engineName, backend, results[engineName].mean ?? '(no native captures)')
-  }
+  }))
   server.close()
   writeFileSync(`${root}report.json`, JSON.stringify({ date: new Date().toISOString().slice(0, 10), results }, null, 2) + '\n')
   const rows = selected.map((spec) => `<tr><td>${spec.id}</td><td><img src="../native-captures/${spec.id}.png"></td>${engines.map((e) => {
