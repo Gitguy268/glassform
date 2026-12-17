@@ -74,7 +74,7 @@ export function getSurfaceProfileIndex(profile: SurfaceProfile) {
   return 2
 }
 
-const NO_OPTICS = { amount: 0, height: 0, growth: 0, cap: 0 }
+const NO_OPTICS = { amount: 0, height: 0, growth: 0, cap: 0, rimFalloff: 0 }
 
 /** Applies the shape's transform: strength in device pixels, depth in points on screen. */
 function scaleLens(optics: ReturnType<typeof nativeShapeOptics>, scale: number, dpr: number) {
@@ -255,13 +255,19 @@ export function shapeDataValues(shape: PackedShapeCpuData) {
     contentRange: {
       start: shape.contentRange?.start ?? 0,
       count: shape.contentRange?.count ?? 0,
+      rimFalloff: shape.optics.rimFalloff,
     },
     submersionGrid: {
       offset: shape.submersionCellOffset,
       columns: shape.submersionGrid.columns,
       rows: shape.submersionGrid.rows,
     },
-    optics: shape.optics,
+    optics: {
+      amount: shape.optics.amount,
+      height: shape.optics.height,
+      growth: shape.optics.growth,
+      cap: shape.optics.cap,
+    },
   }
 }
 

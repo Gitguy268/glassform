@@ -119,6 +119,7 @@ struct SdfSample {
   vec2 gradient;
   float submergedArea;
   vec4 optics;
+  float rimLight;
 };
 
 struct SmoothUnionResult {
@@ -267,7 +268,8 @@ float shapeSubmergedArea(ShapeData shape, vec2 localPos) {
 SdfSample shapeSdfSample(ShapeData shape, vec2 pos) {
   vec2 localPos = shapeLocalPos(shape, pos);
   vec3 field = shapeField(shape, localPos);
-  return SdfSample(field.x, field.yz, shapeSubmergedArea(shape, localPos), shape.optics);
+  float rimLight = 1.0 - shape.contentRange.z * min(abs(localPos.x / max(shape.geometry.x, SDF_EPSILON) - 1.0), 1.0);
+  return SdfSample(field.x, field.yz, shapeSubmergedArea(shape, localPos), shape.optics, rimLight);
 }
 
 float normalGateForSamples(SdfSample left, SdfSample right) {
@@ -349,12 +351,13 @@ SdfSample smoothUnion(SdfSample left, SdfSample right, float smoothing, float no
     unionResult.distance,
     normalizeSdfGradient(left.gradient * unionResult.leftWeight + right.gradient * unionResult.rightWeight),
     submergedArea,
-    left.optics * unionResult.leftWeight + right.optics * unionResult.rightWeight
+    left.optics * unionResult.leftWeight + right.optics * unionResult.rightWeight,
+    left.rimLight * unionResult.leftWeight + right.rimLight * unionResult.rightWeight
   );
 }
 
 SdfSample sceneSdfSample(vec2 pos, int shapeCount, float smoothing) {
-  SdfSample result = SdfSample(1e5, vec2(0.0, -1.0), 0.0, vec4(0.0));
+  SdfSample result = SdfSample(1e5, vec2(0.0, -1.0), 0.0, vec4(0.0), 1.0);
   bool found = false;
   for (int i = 0; i < shapeCount; i++) {
     SdfSample nextSample = shapeSdfSample(fetchShapeData(i), pos);
@@ -667,7 +670,7 @@ vec4 nativeGlass(vec2 uv, vec2 fragCoord, int shapeCount) {
   float lobe = cos(min(angle * 1.4516, 1.0) * HALF_PI);
   float glow = max(globals.keyLight.w * exp(-max(depth, 0.0) / 2.4) - 0.017, 0.0) * lobe * lobe;
   vec3 lit = face * globals.opticsRim.x + vec3(dot(face, LUMA) * globals.opticsRim.y + globals.opticsRim.z);
-  vec3 interior = mix(face, lit, line * globals.specular.w + glow);
+  vec3 interior = mix(face, lit, (line * globals.specular.w + glow) * field.rimLight);
 
   vec2 contentOffset = -field.gradient * globals.content.y * bend;
   interior = applyGlassContent(interior, fragCoord, shapeCount, 1.0, contentOffset, contentOffset, contentOffset);

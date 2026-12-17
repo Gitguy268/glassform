@@ -180,6 +180,7 @@ struct SdfSample {
   submergedArea: f32,
   // Native lens values of the shape (strength, depth, growth, luma cap), blended like the normal.
   optics: vec4f,
+  rimLight: f32,
 };
 
 struct SmoothUnionResult {
@@ -334,7 +335,8 @@ fn shapeSubmergedArea(shape: ShapeData, localPos: vec2f) -> f32 {
 fn shapeSdfSample(shape: ShapeData, pos: vec2f) -> SdfSample {
   let localPos = shapeLocalPos(shape, pos);
   let field = shapeField(shape, localPos);
-  return SdfSample(field.x, field.yz, shapeSubmergedArea(shape, localPos), shape.optics);
+  let rimLight = 1.0 - shape.contentRange.z * min(abs(localPos.x / max(shape.geometry.x, SDF_EPSILON) - 1.0), 1.0);
+  return SdfSample(field.x, field.yz, shapeSubmergedArea(shape, localPos), shape.optics, rimLight);
 }
 
 fn normalGateForSamples(left: SdfSample, right: SdfSample) -> f32 {
@@ -442,11 +444,12 @@ fn smoothUnion(
     normalizeSdfGradient(left.gradient * unionResult.leftWeight + right.gradient * unionResult.rightWeight),
     submergedArea,
     left.optics * unionResult.leftWeight + right.optics * unionResult.rightWeight,
+    left.rimLight * unionResult.leftWeight + right.rimLight * unionResult.rightWeight,
   );
 }
 
 fn sceneSdfSample(pos: vec2f, shapeCount: u32, smoothing: f32) -> SdfSample {
-  var result = SdfSample(1e5, vec2f(0.0, -1.0), 0.0, vec4f(0.0));
+  var result = SdfSample(1e5, vec2f(0.0, -1.0), 0.0, vec4f(0.0), 1.0);
   var found = false;
 
   for (var i = 0u; i < shapeCount; i = i + 1u) {
@@ -827,7 +830,7 @@ fn nativeGlass(uv: vec2f, fragCoord: vec2f, shapeCount: u32) -> vec4f {
   let lobe = cos(min(angle * 1.4516, 1.0) * HALF_PI);
   let glow = max(globals.keyLight.w * exp(-max(depth, 0.0) / 2.4) - 0.017, 0.0) * lobe * lobe;
   let lit = face * globals.opticsRim.x + vec3f(dot(face, LUMA) * globals.opticsRim.y + globals.opticsRim.z);
-  var interior = mix(face, lit, line * globals.specular.w + glow);
+  var interior = mix(face, lit, (line * globals.specular.w + glow) * field.rimLight);
 
   let contentOffset = -field.gradient * globals.content.y * bend;
   interior = applyGlassContent(interior, fragCoord, shapeCount, 1.0, contentOffset, contentOffset, contentOffset);

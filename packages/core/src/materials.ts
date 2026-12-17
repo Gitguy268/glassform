@@ -62,7 +62,7 @@ export type MaterialParameters = Required<
  */
 const BASE: MaterialParameters = {
   // Radii here are about 2.2 sigma: the wide layer of regular glass is a 15 pt Gaussian.
-  blur: 33,
+  blur: 32,
   bezelWidth: 20,
   thickness: 60,
   displacementFactor: 1,
