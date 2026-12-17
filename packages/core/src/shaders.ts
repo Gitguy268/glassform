@@ -737,12 +737,12 @@ fn applyGlassContent(
 const LUMA: vec3f = vec3f(0.2126, 0.7152, 0.0722);
 const HALF_PI: f32 = 1.5707963267948966;
 
-// Refracted backdrop of native glass: a nearly sharp layer (a 0.5 pt blur, taken
+// Refracted backdrop of native glass: a nearly sharp layer (a 0.3 pt blur, taken
 // as four bilinear taps) mixed with a softer one that large shapes lean on.
 fn nativeBackdrop(uv: vec2f, offsetPx: vec2f, bodyMix: f32) -> vec3f {
   let texel = vec2f(1.0) / globals.canvas.xy;
   let center = uv + offsetPx * texel;
-  let spread = 0.45 * globals.optics.y * texel;
+  let spread = 0.25 * globals.optics.y * texel;
   let sharp = 0.25 * (
     sampleBackgroundSharp(center + spread * vec2f(-1.0, -1.0)) +
     sampleBackgroundSharp(center + spread * vec2f(1.0, -1.0)) +
@@ -750,6 +750,19 @@ fn nativeBackdrop(uv: vec2f, offsetPx: vec2f, bodyMix: f32) -> vec3f {
     sampleBackgroundSharp(center + spread * vec2f(1.0, 1.0))
   );
   return mix(sharp, textureSampleLevel(displacementFieldTexture, backgroundSampler, center, 0.0).rgb, bodyMix);
+}
+
+// Very wide backdrop average (a 55 pt Gaussian): two rings of six taps in the
+// wide blur, which is smooth enough to be sampled that sparsely.
+fn nativeSpill(uv: vec2f) -> vec3f {
+  let scale = 55.0 * globals.optics.y / globals.canvas.xy;
+  var sum = vec3f(0.0);
+  for (var i = 0; i < 12; i = i + 1) {
+    let turn = f32(i) * HALF_PI / 3.0;
+    let radius = select(1.77, 0.75, i % 2 == 0);
+    sum = sum + sampleBackgroundBlurred(uv + radius * vec2f(cos(turn), sin(turn)) * scale);
+  }
+  return sum / 12.0;
 }
 
 // The glass macOS draws, with constants measured from it (see native-glass.ts).
@@ -788,16 +801,18 @@ fn nativeGlass(uv: vec2f, fragCoord: vec2f, shapeCount: u32) -> vec4f {
     let wide = sampleBackgroundBlurred(uv);
     let extended = select(min(backdrop, wide), max(backdrop, wide), globals.optics.z > 0.0);
     backdrop = mix(mix(backdrop, extended, 0.9), wide, 0.5);
+    if (growth > 0.0) {
+      backdrop = mix(backdrop, nativeSpill(uv), growth * globals.opticsRim.w);
+    }
   }
 
   let luma = max(dot(backdrop, LUMA), 0.0);
   let keep = 1.0 - field.optics.w * pow(luma, 1.15);
   var level = (globals.face.z + luma * (globals.face.y - globals.face.z)) * keep;
   level = mix(level, 1.0, globals.opticsFace.x);
-  var face = vec3f(level) + (backdrop - vec3f(luma)) * globals.opticsFace.y * keep;
-  let faceLuma = dot(face, LUMA);
   let lift = globals.opticsLift;
-  face = face + growth * (vec3f(lift.x + (lift.y + lift.z * faceLuma) * faceLuma) + lift.w * face);
+  level = level + growth * (lift.x + (lift.y + lift.z * level) * level);
+  var face = vec3f(level) + (backdrop - vec3f(luma)) * globals.opticsFace.y * keep * (1.0 + growth * lift.w);
   if (globals.opticsFace.z > 0.0) {
     let ring = sceneSdfSample(fragCoord - vec2f(0.0, 8.0 * pxPerPt), shapeCount, globals.shape.x).distance / pxPerPt;
     face = face * (1.0 - globals.opticsFace.z * exp(-ring * ring / 72.0));

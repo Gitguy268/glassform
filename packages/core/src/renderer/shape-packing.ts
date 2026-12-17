@@ -319,7 +319,7 @@ export function resolveBodyBlur(container: Container, shapes: PackedShapeCpuData
 
 function opticsValues(container: Container, dpr: number) {
   const recipe = NATIVE_RECIPES[container.optics ?? 'clear']
-  const [constant, luma, lumaSquared, face] = recipe.lift
+  const [constant, luma, lumaSquared, chroma] = recipe.lift
   const tint = nativeTintMatrix(container.tint, container.optics ?? 'clear')
   const rgb = ([r, g, b]: number[]) => ({ r, g, b })
   return {
@@ -330,8 +330,8 @@ function opticsValues(container: Container, dpr: number) {
       ring: recipe.ring,
       hairlineBase: recipe.hairlineBase,
     },
-    opticsLift: { constant, luma, lumaSquared, face },
-    opticsRim: { gain: recipe.rim[0], luma: recipe.rim[1], offset: recipe.rim[2] },
+    opticsLift: { constant, luma, lumaSquared, chroma },
+    opticsRim: { gain: recipe.rim[0], luma: recipe.rim[1], offset: recipe.rim[2], spill: recipe.spill },
     // The shadow mask carries the opacity per shape; 1 leaves hand-tuned shadows unchanged.
     opticsShadow: container.optics ? { base: recipe.shadowBase, growth: recipe.shadowGrowth } : { base: 1, growth: 0 },
     tintSlope: { ...rgb(tint.slope), perChannel: tint.perChannel },

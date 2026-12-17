@@ -120,7 +120,7 @@ const IDENTITY: Partial<MaterialParameters> = {
 // SwiftUI draws clear glass the same way in light and dark mode.
 const CLEAR: MaterialParameters = {
   ...BASE,
-  blur: 4,
+  blur: 4.8,
   optics: 'clear',
   saturation: 1.11,
   whiteLevel: 1.08,

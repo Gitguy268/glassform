@@ -25,7 +25,9 @@ type NativeRecipe = {
   /** Luma compression: (1 - faceMaxLuma) * capGain, with faceMaxLuma falling by capDrop from 64 to 104 pt. */
   capGain: number
   capDrop: number
-  /** Face change on large shapes: a + b * luma + c * luma^2 + d * face. */
+  /** Share of a 55 pt blur that large shapes take up. */
+  spill: number
+  /** Face change on large shapes: a + b * luma + c * luma^2, and the gain in chroma. */
   lift: readonly [number, number, number, number]
   /** Rim colour matrix: gain * face + luma * L + offset. */
   rim: readonly [number, number, number]
@@ -40,7 +42,7 @@ type NativeRecipe = {
 const REGULAR = {
   amountPerSize: 0.5,
   heightPerSize: 0.25,
-  bodyBlur: 13.3,
+  bodyBlur: 15,
   bodyMix: 0,
   rim: [1.1757, -0.2645, 0.147],
   ring: 0.02,
@@ -55,7 +57,8 @@ export const NATIVE_RECIPES: Record<GlassOptics, NativeRecipe> = {
     chromaBoost: 1.6,
     capGain: 0.65,
     capDrop: 0,
-    lift: [0.014, 0.075, -0.085, 0],
+    spill: 0.196,
+    lift: [-0.215, 0.614, -0.376, 0.033],
     hairlineBase: 0.33,
     shadowGrowth: 0.36,
   },
@@ -66,7 +69,8 @@ export const NATIVE_RECIPES: Record<GlassOptics, NativeRecipe> = {
     chromaBoost: 1,
     capGain: 0.892,
     capDrop: 0.25,
-    lift: [0.0144, 0.0431, 0, -0.115],
+    spill: 0.113,
+    lift: [0.0166, -0.154, 0.214, 0.008],
     hairlineBase: 0,
     shadowGrowth: 0.56,
   },
@@ -80,6 +84,7 @@ export const NATIVE_RECIPES: Record<GlassOptics, NativeRecipe> = {
     chromaBoost: 1,
     capGain: 0,
     capDrop: 0,
+    spill: 0,
     lift: [0, 0, 0, 0],
     rim: [1.3333, -0.0675, 0.2],
     hairlineBase: 0,
