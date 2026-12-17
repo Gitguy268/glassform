@@ -1,346 +1,49 @@
 {
   "date": "2026-12-17",
   "results": {
-    "chromium-webgpu": {
-      "backend": "webgpu",
-      "scenes": {
-        "capsule-regular-light-stripes": {
-          "ssim": 0.9793602464834041,
-          "meanDeltaE": 0.7781535423785433,
-          "p95DeltaE": 2.007966972929441,
-          "under2": 0.9496948503207413,
-          "pixels": 89792
-        },
-        "capsule-regular-light-photo": {
-          "ssim": 0.9851515302961158,
-          "meanDeltaE": 0.5666164533688359,
-          "p95DeltaE": 1.5844691522905874,
-          "under2": 0.9654423556664291,
-          "pixels": 89792
-        },
-        "button-regular-light-stripes": {
-          "ssim": 0.9847978823787348,
-          "meanDeltaE": 0.6738612739582253,
-          "p95DeltaE": 1.8483842361324472,
-          "under2": 0.9576286764705882,
-          "pixels": 32640
-        },
-        "button-regular-light-photo": {
-          "ssim": 0.9877426739980872,
-          "meanDeltaE": 0.4057033334092697,
-          "p95DeltaE": 1.1920663853559614,
-          "under2": 0.9717524509803922,
-          "pixels": 32640
-        },
-        "card-regular-light-stripes": {
-          "ssim": 0.9890499771102,
-          "meanDeltaE": 1.11255506349404,
-          "p95DeltaE": 2.54382444003744,
-          "under2": 0.8995280320366132,
-          "pixels": 223744
-        },
-        "card-regular-light-photo": {
-          "ssim": 0.9945389434753876,
-          "meanDeltaE": 0.8416171020489871,
-          "p95DeltaE": 2.1104158011178757,
-          "under2": 0.9407045552059496,
-          "pixels": 223744
-        },
-        "circle-regular-light-stripes": {
-          "ssim": 0.9903527974862236,
-          "meanDeltaE": 0.5198854478052343,
-          "p95DeltaE": 1.4625827335453283,
-          "under2": 0.9672326962809917,
-          "pixels": 30976
-        },
-        "circle-regular-light-photo": {
-          "ssim": 0.9948213355999481,
-          "meanDeltaE": 0.2785486939454168,
-          "p95DeltaE": 0.7916382227035729,
-          "under2": 0.9770144628099173,
-          "pixels": 30976
-        },
-        "capsule-clear-light-stripes": {
-          "ssim": 0.9731072620107687,
-          "meanDeltaE": 0.9195850090163569,
-          "p95DeltaE": 3.0365673449788804,
-          "under2": 0.8972291518175338,
-          "pixels": 89792
-        },
-        "capsule-clear-light-photo": {
-          "ssim": 0.983628399221737,
-          "meanDeltaE": 0.373053741376407,
-          "p95DeltaE": 1.355969182148378,
-          "under2": 0.9664335352815395,
-          "pixels": 89792
-        },
-        "button-clear-light-stripes": {
-          "ssim": 0.9706026077019884,
-          "meanDeltaE": 0.9580587126376702,
-          "p95DeltaE": 3.7778062118669333,
-          "under2": 0.8810968137254902,
-          "pixels": 32640
-        },
-        "button-clear-light-photo": {
-          "ssim": 0.9851945563998364,
-          "meanDeltaE": 0.4071384367505794,
-          "p95DeltaE": 2.0582813302067704,
-          "under2": 0.9478247549019608,
-          "pixels": 32640
-        },
-        "card-clear-light-stripes": {
-          "ssim": 0.9826325546200924,
-          "meanDeltaE": 1.008389967420085,
-          "p95DeltaE": 3.209425569351329,
-          "under2": 0.8586420194508009,
-          "pixels": 223744
-        },
-        "card-clear-light-photo": {
-          "ssim": 0.9933552299107501,
-          "meanDeltaE": 0.3352695026714414,
-          "p95DeltaE": 1.0476058530811574,
-          "under2": 0.9733892305491991,
-          "pixels": 223744
-        },
-        "circle-clear-light-stripes": {
-          "ssim": 0.986710334919712,
-          "meanDeltaE": 0.6225428597162481,
-          "p95DeltaE": 2.8567070268108368,
-          "under2": 0.9236505681818182,
-          "pixels": 30976
-        },
-        "circle-clear-light-photo": {
-          "ssim": 0.9919527688639214,
-          "meanDeltaE": 0.2582148665187718,
-          "p95DeltaE": 1.4862852852940585,
-          "under2": 0.9625193698347108,
-          "pixels": 30976
-        },
-        "capsule-regular-dark-stripes": {
-          "ssim": 0.9791748064686467,
-          "meanDeltaE": 0.9604827464122817,
-          "p95DeltaE": 2.2009965550277046,
-          "under2": 0.9407965074839629,
-          "pixels": 89792
-        },
-        "capsule-regular-dark-photo": {
-          "ssim": 0.9848783961114709,
-          "meanDeltaE": 0.5219916656238984,
-          "p95DeltaE": 1.2922599822989818,
-          "under2": 0.9695073057733429,
-          "pixels": 89792
-        },
-        "button-regular-dark-stripes": {
-          "ssim": 0.9852474787886522,
-          "meanDeltaE": 0.8473477161502645,
-          "p95DeltaE": 2.4069423017204326,
-          "under2": 0.9197610294117647,
-          "pixels": 32640
-        },
-        "button-regular-dark-photo": {
-          "ssim": 0.9861038397789873,
-          "meanDeltaE": 0.39626789157419146,
-          "p95DeltaE": 1.2562098686947247,
-          "under2": 0.9745710784313726,
-          "pixels": 32640
-        },
-        "card-regular-dark-stripes": {
-          "ssim": 0.9907945381072067,
-          "meanDeltaE": 0.9552781554853891,
-          "p95DeltaE": 2.210343132728634,
-          "under2": 0.9386262871853547,
-          "pixels": 223744
-        },
-        "card-regular-dark-photo": {
-          "ssim": 0.9933801506496567,
-          "meanDeltaE": 0.7896099977274019,
-          "p95DeltaE": 1.5564709311565261,
-          "under2": 0.9721065145881007,
-          "pixels": 223744
-        },
-        "circle-regular-dark-stripes": {
-          "ssim": 0.9887832492803267,
-          "meanDeltaE": 0.7043212091626364,
-          "p95DeltaE": 2.290334117717005,
-          "under2": 0.9369834710743802,
-          "pixels": 30976
-        },
-        "circle-regular-dark-photo": {
-          "ssim": 0.9908618229706949,
-          "meanDeltaE": 0.3391105414000168,
-          "p95DeltaE": 1.1958190399836945,
-          "under2": 0.9773050103305785,
-          "pixels": 30976
-        },
-        "capsule-clear-dark-stripes": {
-          "ssim": 0.9731072620107687,
-          "meanDeltaE": 0.9195850090163569,
-          "p95DeltaE": 3.0365673449788804,
-          "under2": 0.8972291518175338,
-          "pixels": 89792
-        },
-        "capsule-clear-dark-photo": {
-          "ssim": 0.983628399221737,
-          "meanDeltaE": 0.373053741376407,
-          "p95DeltaE": 1.355969182148378,
-          "under2": 0.9664335352815395,
-          "pixels": 89792
-        },
-        "button-clear-dark-stripes": {
-          "ssim": 0.9706026077019884,
-          "meanDeltaE": 0.9580587126376702,
-          "p95DeltaE": 3.7778062118669333,
-          "under2": 0.8810968137254902,
-          "pixels": 32640
-        },
-        "button-clear-dark-photo": {
-          "ssim": 0.9851945563998364,
-          "meanDeltaE": 0.4071384367505794,
-          "p95DeltaE": 2.0582813302067704,
-          "under2": 0.9478247549019608,
-          "pixels": 32640
-        },
-        "card-clear-dark-stripes": {
-          "ssim": 0.9826325546200924,
-          "meanDeltaE": 1.008389967420085,
-          "p95DeltaE": 3.209425569351329,
-          "under2": 0.8586420194508009,
-          "pixels": 223744
-        },
-        "card-clear-dark-photo": {
-          "ssim": 0.9933552299107501,
-          "meanDeltaE": 0.3352695026714414,
-          "p95DeltaE": 1.0476058530811574,
-          "under2": 0.9733892305491991,
-          "pixels": 223744
-        },
-        "circle-clear-dark-stripes": {
-          "ssim": 0.986710334919712,
-          "meanDeltaE": 0.6225428597162481,
-          "p95DeltaE": 2.8567070268108368,
-          "under2": 0.9236505681818182,
-          "pixels": 30976
-        },
-        "circle-clear-dark-photo": {
-          "ssim": 0.9919527688639214,
-          "meanDeltaE": 0.2582148665187718,
-          "p95DeltaE": 1.4862852852940585,
-          "under2": 0.9625193698347108,
-          "pixels": 30976
-        },
-        "capsule-regular-light-white": {
-          "ssim": 0.9913718494374838,
-          "meanDeltaE": 0.3590711487671869,
-          "p95DeltaE": 0.8267129039858953,
-          "under2": 0.9946097647897363,
-          "pixels": 89792
-        },
-        "capsule-regular-light-black": {
-          "ssim": 0.9887959576645234,
-          "meanDeltaE": 0.15567837500834458,
-          "p95DeltaE": 0.36966827047710965,
-          "under2": 0.9916919101924447,
-          "pixels": 89792
-        },
-        "capsule-regular-light-text": {
-          "ssim": 0.9753168189120599,
-          "meanDeltaE": 0.49744070498138754,
-          "p95DeltaE": 1.5757623578596651,
-          "under2": 0.9650414290805417,
-          "pixels": 89792
-        },
-        "capsule-regular-light-checker": {
-          "ssim": 0.9781417593027425,
-          "meanDeltaE": 0.2914495093118524,
-          "p95DeltaE": 0.9198719094967135,
-          "under2": 0.9715787598004276,
-          "pixels": 89792
-        },
-        "capsule-regular-light-gradient": {
-          "ssim": 0.9891053353070494,
-          "meanDeltaE": 0.2611961809209835,
-          "p95DeltaE": 0.6310274603239749,
-          "under2": 0.9873485388453315,
-          "pixels": 89792
-        },
-        "capsule-tint-blue-light-photo": {
-          "ssim": 0.983967470952106,
-          "meanDeltaE": 0.46076621151211483,
-          "p95DeltaE": 0.7351607702097674,
-          "under2": 0.9793077334283677,
-          "pixels": 89792
-        },
-        "capsule-tint-red-light-photo": {
-          "ssim": 0.9803376544428407,
-          "meanDeltaE": 0.6317429658534562,
-          "p95DeltaE": 1.2417946311785444,
-          "under2": 0.9751202779757662,
-          "pixels": 89792
-        },
-        "capsule-tint-green-soft-light-photo": {
-          "ssim": 0.9846860153674877,
-          "meanDeltaE": 0.8825026612813364,
-          "p95DeltaE": 3.1969055847512866,
-          "under2": 0.9193135245901639,
-          "pixels": 89792
-        },
-        "merge-two-circles-light-stripes": {
-          "ssim": 0.9829853533615814,
-          "meanDeltaE": 0.7425864823745768,
-          "p95DeltaE": 2.210559629335835,
-          "under2": 0.9406353935698448,
-          "pixels": 57728
-        }
-      },
-      "mean": {
-        "ssim": 0.9852223246592497,
-        "meanDeltaE": 0.6033729577114875,
-        "under2": 0.9464603293612005
-      }
-    },
     "chromium-webgl2": {
       "backend": "webgl2",
       "scenes": {
         "capsule-regular-light-stripes": {
-          "ssim": 0.9793614327273105,
-          "meanDeltaE": 0.778150624880136,
-          "p95DeltaE": 2.007966972929441,
-          "under2": 0.9496948503207413,
+          "ssim": 0.9872714445688968,
+          "meanDeltaE": 0.6938945408145643,
+          "p95DeltaE": 1.7790869128186542,
+          "under2": 0.96090965787598,
           "pixels": 89792
         },
         "capsule-regular-light-photo": {
-          "ssim": 0.9851515302961158,
-          "meanDeltaE": 0.5666164533688359,
-          "p95DeltaE": 1.5844691522905874,
-          "under2": 0.9654423556664291,
+          "ssim": 0.9915594096187833,
+          "meanDeltaE": 0.4698218560523181,
+          "p95DeltaE": 1.2406634515140424,
+          "under2": 0.9780826799714897,
           "pixels": 89792
         },
         "button-regular-light-stripes": {
-          "ssim": 0.9847983929961895,
-          "meanDeltaE": 0.6738602760249149,
-          "p95DeltaE": 1.8483842361324472,
-          "under2": 0.9576286764705882,
+          "ssim": 0.9879067615784535,
+          "meanDeltaE": 0.6277184522814498,
+          "p95DeltaE": 1.8543231079261802,
+          "under2": 0.9579350490196078,
           "pixels": 32640
         },
         "button-regular-light-photo": {
-          "ssim": 0.9877426739980872,
-          "meanDeltaE": 0.4057033334092697,
-          "p95DeltaE": 1.1920663853559614,
-          "under2": 0.9717524509803922,
+          "ssim": 0.9923450824268097,
+          "meanDeltaE": 0.3823005631360345,
+          "p95DeltaE": 1.1905495427972959,
+          "under2": 0.9736213235294118,
           "pixels": 32640
         },
         "card-regular-light-stripes": {
-          "ssim": 0.9890497744044587,
-          "meanDeltaE": 1.1125550194123408,
-          "p95DeltaE": 2.5434075806641356,
-          "under2": 0.8995325014302059,
+          "ssim": 0.9895207450702533,
+          "meanDeltaE": 1.0639643347606464,
+          "p95DeltaE": 2.3220201762394015,
+          "under2": 0.9165251358695652,
           "pixels": 223744
         },
         "card-regular-light-photo": {
-          "ssim": 0.9945389000262105,
-          "meanDeltaE": 0.841618732058152,
-          "p95DeltaE": 2.1104158011178757,
-          "under2": 0.9407045552059496,
+          "ssim": 0.9945940180830264,
+          "meanDeltaE": 0.8143576348524056,
+          "p95DeltaE": 2.0267574959680186,
+          "under2": 0.9481818506864989,
           "pixels": 223744
         },
         "circle-regular-light-stripes": {
@@ -358,45 +61,45 @@
           "pixels": 30976
         },
         "capsule-clear-light-stripes": {
-          "ssim": 0.9731073907387575,
-          "meanDeltaE": 0.919582272442881,
-          "p95DeltaE": 3.0365673449788804,
-          "under2": 0.8972291518175338,
+          "ssim": 0.9793476434738541,
+          "meanDeltaE": 0.8412425378332035,
+          "p95DeltaE": 3.071565583958851,
+          "under2": 0.897151193870278,
           "pixels": 89792
         },
         "capsule-clear-light-photo": {
-          "ssim": 0.983628399221737,
-          "meanDeltaE": 0.373053741376407,
-          "p95DeltaE": 1.355969182148378,
-          "under2": 0.9664335352815395,
+          "ssim": 0.9875323661819079,
+          "meanDeltaE": 0.3468501396935569,
+          "p95DeltaE": 1.34242889555265,
+          "under2": 0.9666896828225232,
           "pixels": 89792
         },
         "button-clear-light-stripes": {
-          "ssim": 0.9706028547579421,
-          "meanDeltaE": 0.9580595367613686,
-          "p95DeltaE": 3.7778062118669333,
-          "under2": 0.8810968137254902,
+          "ssim": 0.977356180312301,
+          "meanDeltaE": 0.8588205710301114,
+          "p95DeltaE": 3.7703542716102216,
+          "under2": 0.8907475490196078,
           "pixels": 32640
         },
         "button-clear-light-photo": {
-          "ssim": 0.9851945563998364,
-          "meanDeltaE": 0.4071353226192232,
-          "p95DeltaE": 2.0582813302067704,
-          "under2": 0.9478247549019608,
+          "ssim": 0.9895626699985094,
+          "meanDeltaE": 0.3834688895566693,
+          "p95DeltaE": 2.1317250014200484,
+          "under2": 0.946139705882353,
           "pixels": 32640
         },
         "card-clear-light-stripes": {
-          "ssim": 0.982631783956401,
-          "meanDeltaE": 1.0083899301872843,
+          "ssim": 0.9825586528934291,
+          "meanDeltaE": 1.006403350946466,
           "p95DeltaE": 3.209425569351329,
-          "under2": 0.8586420194508009,
+          "under2": 0.8587716318649885,
           "pixels": 223744
         },
         "card-clear-light-photo": {
-          "ssim": 0.99335494460091,
-          "meanDeltaE": 0.3352741766892057,
-          "p95DeltaE": 1.0475720169847762,
-          "under2": 0.9733847611556065,
+          "ssim": 0.9933183086903431,
+          "meanDeltaE": 0.33507018765229785,
+          "p95DeltaE": 1.048969532054028,
+          "under2": 0.97347414902746,
           "pixels": 223744
         },
         "circle-clear-light-stripes": {
@@ -414,45 +117,45 @@
           "pixels": 30976
         },
         "capsule-regular-dark-stripes": {
-          "ssim": 0.9791750246801266,
-          "meanDeltaE": 0.9604805724907829,
-          "p95DeltaE": 2.2009965550277046,
-          "under2": 0.9407965074839629,
+          "ssim": 0.9853140344405514,
+          "meanDeltaE": 0.8826508086170634,
+          "p95DeltaE": 1.9804252291581173,
+          "under2": 0.951153777619387,
           "pixels": 89792
         },
         "capsule-regular-dark-photo": {
-          "ssim": 0.9848783961114709,
-          "meanDeltaE": 0.5219916656238984,
-          "p95DeltaE": 1.2922599822989818,
-          "under2": 0.9695073057733429,
+          "ssim": 0.9863370058208873,
+          "meanDeltaE": 0.4660968131503507,
+          "p95DeltaE": 1.0895389102556452,
+          "under2": 0.9783722380612973,
           "pixels": 89792
         },
         "button-regular-dark-stripes": {
-          "ssim": 0.9852474787886522,
-          "meanDeltaE": 0.8473477161502645,
-          "p95DeltaE": 2.4069423017204326,
-          "under2": 0.9197610294117647,
+          "ssim": 0.9874296101664405,
+          "meanDeltaE": 0.8072723215303801,
+          "p95DeltaE": 2.423603521828525,
+          "under2": 0.918719362745098,
           "pixels": 32640
         },
         "button-regular-dark-photo": {
-          "ssim": 0.9861038397789873,
-          "meanDeltaE": 0.39626789157419146,
-          "p95DeltaE": 1.2562098686947247,
-          "under2": 0.9745710784313726,
+          "ssim": 0.9897342058554511,
+          "meanDeltaE": 0.3788737657102974,
+          "p95DeltaE": 1.2239566645763327,
+          "under2": 0.9756433823529411,
           "pixels": 32640
         },
         "card-regular-dark-stripes": {
-          "ssim": 0.9907942775590965,
-          "meanDeltaE": 0.9552803354480736,
-          "p95DeltaE": 2.210343132728634,
-          "under2": 0.9386262871853547,
+          "ssim": 0.9908627579421504,
+          "meanDeltaE": 0.8995740234822205,
+          "p95DeltaE": 1.8172452902662009,
+          "under2": 0.9623587671624714,
           "pixels": 223744
         },
         "card-regular-dark-photo": {
-          "ssim": 0.9933801123425882,
-          "meanDeltaE": 0.7896092087680254,
-          "p95DeltaE": 1.5564709311565261,
-          "under2": 0.9721065145881007,
+          "ssim": 0.9929770030160004,
+          "meanDeltaE": 0.7837123016686649,
+          "p95DeltaE": 1.5018602285561615,
+          "under2": 0.9741177417048055,
           "pixels": 223744
         },
         "circle-regular-dark-stripes": {
@@ -470,45 +173,45 @@
           "pixels": 30976
         },
         "capsule-clear-dark-stripes": {
-          "ssim": 0.9731073907387575,
-          "meanDeltaE": 0.919582272442881,
-          "p95DeltaE": 3.0365673449788804,
-          "under2": 0.8972291518175338,
+          "ssim": 0.9793476434738541,
+          "meanDeltaE": 0.8412425378332035,
+          "p95DeltaE": 3.071565583958851,
+          "under2": 0.897151193870278,
           "pixels": 89792
         },
         "capsule-clear-dark-photo": {
-          "ssim": 0.983628399221737,
-          "meanDeltaE": 0.373053741376407,
-          "p95DeltaE": 1.355969182148378,
-          "under2": 0.9664335352815395,
+          "ssim": 0.9875323661819079,
+          "meanDeltaE": 0.3468501396935569,
+          "p95DeltaE": 1.34242889555265,
+          "under2": 0.9666896828225232,
           "pixels": 89792
         },
         "button-clear-dark-stripes": {
-          "ssim": 0.9706028547579421,
-          "meanDeltaE": 0.9580595367613686,
-          "p95DeltaE": 3.7778062118669333,
-          "under2": 0.8810968137254902,
+          "ssim": 0.977356180312301,
+          "meanDeltaE": 0.8588205710301114,
+          "p95DeltaE": 3.7703542716102216,
+          "under2": 0.8907475490196078,
           "pixels": 32640
         },
         "button-clear-dark-photo": {
-          "ssim": 0.9851945563998364,
-          "meanDeltaE": 0.4071353226192232,
-          "p95DeltaE": 2.0582813302067704,
-          "under2": 0.9478247549019608,
+          "ssim": 0.9895626699985094,
+          "meanDeltaE": 0.3834688895566693,
+          "p95DeltaE": 2.1317250014200484,
+          "under2": 0.946139705882353,
           "pixels": 32640
         },
         "card-clear-dark-stripes": {
-          "ssim": 0.982631783956401,
-          "meanDeltaE": 1.0083899301872843,
+          "ssim": 0.9825586528934291,
+          "meanDeltaE": 1.006403350946466,
           "p95DeltaE": 3.209425569351329,
-          "under2": 0.8586420194508009,
+          "under2": 0.8587716318649885,
           "pixels": 223744
         },
         "card-clear-dark-photo": {
-          "ssim": 0.99335494460091,
-          "meanDeltaE": 0.3352741766892057,
-          "p95DeltaE": 1.0475720169847762,
-          "under2": 0.9733847611556065,
+          "ssim": 0.9933183086903431,
+          "meanDeltaE": 0.33507018765229785,
+          "p95DeltaE": 1.048969532054028,
+          "under2": 0.97347414902746,
           "pixels": 223744
         },
         "circle-clear-dark-stripes": {
@@ -526,59 +229,59 @@
           "pixels": 30976
         },
         "capsule-regular-light-white": {
-          "ssim": 0.9913718494374838,
-          "meanDeltaE": 0.3590711487671869,
+          "ssim": 0.9920845376658698,
+          "meanDeltaE": 0.36399559686587124,
           "p95DeltaE": 0.8267129039858953,
-          "under2": 0.9946097647897363,
+          "under2": 0.9943202066999287,
           "pixels": 89792
         },
         "capsule-regular-light-black": {
-          "ssim": 0.9887959576645234,
-          "meanDeltaE": 0.15567837500834458,
+          "ssim": 0.9942569791310671,
+          "meanDeltaE": 0.12157613499507226,
           "p95DeltaE": 0.36966827047710965,
-          "under2": 0.9916919101924447,
+          "under2": 0.9920037419814682,
           "pixels": 89792
         },
         "capsule-regular-light-text": {
-          "ssim": 0.9753163584833409,
-          "meanDeltaE": 0.49744060813620955,
-          "p95DeltaE": 1.5757623578596651,
-          "under2": 0.9650414290805417,
+          "ssim": 0.9828568726178691,
+          "meanDeltaE": 0.46795090157397984,
+          "p95DeltaE": 1.3642393398187544,
+          "under2": 0.9748975409836066,
           "pixels": 89792
         },
         "capsule-regular-light-checker": {
-          "ssim": 0.9781417593027425,
-          "meanDeltaE": 0.2914495093118524,
-          "p95DeltaE": 0.9198719094967135,
-          "under2": 0.9715787598004276,
+          "ssim": 0.9918609639095959,
+          "meanDeltaE": 0.2164627408867407,
+          "p95DeltaE": 0.5978136893262463,
+          "under2": 0.9888965609408411,
           "pixels": 89792
         },
         "capsule-regular-light-gradient": {
-          "ssim": 0.9891053353070494,
-          "meanDeltaE": 0.2611961809209835,
-          "p95DeltaE": 0.6310274603239749,
-          "under2": 0.9873485388453315,
+          "ssim": 0.9924378736015695,
+          "meanDeltaE": 0.250154116130737,
+          "p95DeltaE": 0.6095194925222398,
+          "under2": 0.987003296507484,
           "pixels": 89792
         },
         "capsule-tint-blue-light-photo": {
-          "ssim": 0.983967470952106,
-          "meanDeltaE": 0.46076621151211483,
-          "p95DeltaE": 0.7351607702097674,
-          "under2": 0.9793077334283677,
+          "ssim": 0.9867647856651399,
+          "meanDeltaE": 0.46104988860444995,
+          "p95DeltaE": 0.7589804873615463,
+          "under2": 0.9797643442622951,
           "pixels": 89792
         },
         "capsule-tint-red-light-photo": {
-          "ssim": 0.9803376544428407,
-          "meanDeltaE": 0.6317429658534562,
-          "p95DeltaE": 1.2417946311785444,
-          "under2": 0.9751202779757662,
+          "ssim": 0.9830251339311303,
+          "meanDeltaE": 0.6671207790543596,
+          "p95DeltaE": 1.3618949722804419,
+          "under2": 0.9695964005702067,
           "pixels": 89792
         },
         "capsule-tint-green-soft-light-photo": {
-          "ssim": 0.9846860153674877,
-          "meanDeltaE": 0.8825026612813364,
-          "p95DeltaE": 3.1969055847512866,
-          "under2": 0.9193135245901639,
+          "ssim": 0.989575770694527,
+          "meanDeltaE": 0.8595917037099043,
+          "p95DeltaE": 3.193006271705556,
+          "under2": 0.9215520313613685,
           "pixels": 89792
         },
         "merge-two-circles-light-stripes": {
@@ -590,9 +293,9 @@
         }
       },
       "mean": {
-        "ssim": 0.9852223159211291,
-        "meanDeltaE": 0.6033728538372845,
-        "under2": 0.9464602203516007
+        "ssim": 0.988126768235449,
+        "meanDeltaE": 0.5748248338653091,
+        "under2": 0.9497832640238763
       }
     }
   }

@@ -104,7 +104,7 @@ export type NativeLimits = {
   faceMaxLuma: number
 }
 
-/** Size laws for one shape: lens strength and depth in points, growth 0..1, luma cap strength, rim falloff. */
+/** Size laws for one shape: lens strength and depth in points, growth 0..1, luma cap strength, direction fan. */
 export function nativeShapeOptics(optics: GlassOptics, size: number, limits: NativeLimits) {
   const recipe = NATIVE_RECIPES[optics]
   const maxLuma = limits.faceMaxLuma - recipe.capDrop * clamp01((size - 64) / 40)
@@ -113,8 +113,8 @@ export function nativeShapeOptics(optics: GlassOptics, size: number, limits: Nat
     height: Math.min(recipe.heightPerSize * size, limits.bezelWidth),
     growth: recipe.extend === 0 ? 0 : clamp01((size - 64) / 96),
     cap: Math.max(1 - maxLuma, 0) * recipe.capGain,
-    /** Rim light lost from the middle of the top edge to its ends; only large regular glass has it. */
-    rimFalloff: recipe.extend !== 0 && size > 64 ? 0.4 : 0,
+    /** How far the lens and light direction turns from the edge normal to the line from the centre. */
+    fan: recipe.extend !== 0 && size > 64 ? 0.5 : 0,
   }
 }
 

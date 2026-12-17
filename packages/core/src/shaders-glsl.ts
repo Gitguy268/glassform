@@ -15,6 +15,7 @@ import {
   HtmlCompositeParamsLayout,
   ShapeDataLayout,
 } from './renderer/shader-layouts'
+import { CORNER_EXPONENT_GAIN, CORNER_EXTENT_GAIN, CORNER_REACH_GAIN } from './corner-smoothing'
 
 const HEADER = /* glsl */ `#version 300 es
 precision highp float;
@@ -107,6 +108,9 @@ uniform highp sampler2D u_submersionCells;
 Globals globals;
 
 const float SDF_EPSILON = 0.0001;
+const float CORNER_REACH_GAIN = ${CORNER_REACH_GAIN};
+const float CORNER_EXTENT_GAIN = ${CORNER_EXTENT_GAIN};
+const float CORNER_EXPONENT_GAIN = ${CORNER_EXPONENT_GAIN};
 const float SDF_NORMAL_ANGLE_INV_PI = 0.3183098861837907;
 const float SDF_SMOOTH_UNION_DEPTH = 0.25;
 const int SDF_BLEND_SUPPORT_KERNEL_RADIUS = 2;
@@ -119,7 +123,6 @@ struct SdfSample {
   vec2 gradient;
   float submergedArea;
   vec4 optics;
-  float rimLight;
 };
 
 struct SmoothUnionResult {
@@ -155,22 +158,26 @@ vec2 shapeLocalPos(ShapeData shape, vec2 pos) {
   );
 }
 
-// Signed distance to the superellipse corner |x/e|^p + |y/e|^p = 1 and its normal.
-vec3 cornerSample(vec2 q, float extent, float exponent) {
+// Signed distance estimate to the corner |x/ex|^px + |y/ey|^py = 1 (exact for arcs) and its normal.
+vec3 cornerSample(vec2 q, vec2 extent, vec2 exponent) {
   vec2 a = max(q, vec2(0.0)) / extent;
-  float f = max(pow(pow(a.x, exponent) + pow(a.y, exponent), 1.0 / exponent), SDF_EPSILON);
-  vec2 slope = pow(a / f, vec2(exponent - 1.0)) / extent;
+  float mean = 0.5 * (exponent.x + exponent.y);
+  float sum = max(pow(a.x, exponent.x) + pow(a.y, exponent.y), 0.000001);
+  float f = pow(sum, 1.0 / mean);
+  vec2 slope = f / (mean * sum) * exponent * pow(a, exponent - vec2(1.0)) / extent;
   float steepness = max(length(slope), 0.000001);
   return vec3((f - 1.0) / steepness, slope / steepness);
 }
 
-float sdSmoothRoundRect(vec2 edge, float extent, float exponent) {
-  vec2 q = edge + vec2(extent);
+float sdSmoothRoundRect(vec2 edge, float radius, vec2 smoothing) {
+  vec2 extent = radius * (vec2(1.0) + CORNER_EXTENT_GAIN * smoothing);
+  vec2 q = edge + extent;
   if (min(q.x, q.y) <= 0.0) {
     return max(edge.x, edge.y);
   }
+  vec2 exponent = vec2(2.0) + CORNER_EXPONENT_GAIN * smoothing;
   vec3 estimate = cornerSample(q, extent, exponent);
-  if (exponent <= 2.0) {
+  if (max(smoothing.x, smoothing.y) <= 0.0) {
     return estimate.x;
   }
   vec2 foot = q;
@@ -180,25 +187,25 @@ float sdSmoothRoundRect(vec2 edge, float extent, float exponent) {
   }
   foot = foot - estimate.x * estimate.yz;
   vec2 a = q / extent;
-  return (pow(a.x, exponent) + pow(a.y, exponent) > 1.0 ? 1.0 : -1.0) * distance(q, foot);
+  return (pow(a.x, exponent.x) + pow(a.y, exponent.y) > 1.0 ? 1.0 : -1.0) * distance(q, foot);
 }
 
-vec2 roundRectNormal(vec2 localPos, vec2 edge, float reach) {
-  vec2 side = vec2(localPos.x >= 0.0 ? 1.0 : -1.0, localPos.y >= 0.0 ? 1.0 : -1.0);
-  vec2 q = edge + vec2(reach);
-  if (min(q.x, q.y) <= 0.0) {
-    return q.x >= q.y ? vec2(side.x, 0.0) : vec2(0.0, side.y);
-  }
-  return side * normalize(q);
+vec2 roundRectNormal(vec2 centered, vec2 halfSize, float radius, vec2 smoothing, float fan) {
+  vec2 side = vec2(centered.x >= 0.0 ? 1.0 : -1.0, centered.y >= 0.0 ? 1.0 : -1.0);
+  float reach = radius * (1.0 + CORNER_REACH_GAIN * min(smoothing.x, smoothing.y));
+  vec2 q = abs(centered) - halfSize + vec2(reach);
+  vec2 corner = side * normalize(max(q, vec2(SDF_EPSILON)));
+  vec2 straight = q.x >= q.y ? vec2(side.x, 0.0) : vec2(0.0, side.y);
+  return mix(min(q.x, q.y) <= 0.0 ? straight : corner, centered / halfSize, fan);
 }
 
 // Distance (x) and normal (yz) of one shape in device pixels.
 vec3 shapeField(ShapeData shape, vec2 localPos) {
   vec2 halfSize = shape.geometry.xy;
   vec2 edge = abs(localPos - halfSize) - halfSize;
-  vec2 normal = roundRectNormal(localPos - halfSize, edge, shape.geometry.w);
+  vec2 normal = roundRectNormal(localPos - halfSize, halfSize, shape.inverse1.w, shape.geometry.zw, shape.contentRange.z);
   return vec3(
-    sdSmoothRoundRect(edge, shape.inverse1.w, shape.geometry.z) * shape.inverse0.w,
+    sdSmoothRoundRect(edge, shape.inverse1.w, shape.geometry.zw) * shape.inverse0.w,
     normalizeSdfGradient(vec2(
       dot(vec2(shape.inverse0.x, shape.inverse1.x), normal),
       dot(vec2(shape.inverse0.y, shape.inverse1.y), normal)
@@ -268,8 +275,7 @@ float shapeSubmergedArea(ShapeData shape, vec2 localPos) {
 SdfSample shapeSdfSample(ShapeData shape, vec2 pos) {
   vec2 localPos = shapeLocalPos(shape, pos);
   vec3 field = shapeField(shape, localPos);
-  float rimLight = 1.0 - shape.contentRange.z * min(abs(localPos.x / max(shape.geometry.x, SDF_EPSILON) - 1.0), 1.0);
-  return SdfSample(field.x, field.yz, shapeSubmergedArea(shape, localPos), shape.optics, rimLight);
+  return SdfSample(field.x, field.yz, shapeSubmergedArea(shape, localPos), shape.optics);
 }
 
 float normalGateForSamples(SdfSample left, SdfSample right) {
@@ -351,13 +357,12 @@ SdfSample smoothUnion(SdfSample left, SdfSample right, float smoothing, float no
     unionResult.distance,
     normalizeSdfGradient(left.gradient * unionResult.leftWeight + right.gradient * unionResult.rightWeight),
     submergedArea,
-    left.optics * unionResult.leftWeight + right.optics * unionResult.rightWeight,
-    left.rimLight * unionResult.leftWeight + right.rimLight * unionResult.rightWeight
+    left.optics * unionResult.leftWeight + right.optics * unionResult.rightWeight
   );
 }
 
 SdfSample sceneSdfSample(vec2 pos, int shapeCount, float smoothing) {
-  SdfSample result = SdfSample(1e5, vec2(0.0, -1.0), 0.0, vec4(0.0), 1.0);
+  SdfSample result = SdfSample(1e5, vec2(0.0, -1.0), 0.0, vec4(0.0));
   bool found = false;
   for (int i = 0; i < shapeCount; i++) {
     SdfSample nextSample = shapeSdfSample(fetchShapeData(i), pos);
@@ -670,7 +675,7 @@ vec4 nativeGlass(vec2 uv, vec2 fragCoord, int shapeCount) {
   float lobe = cos(min(angle * 1.4516, 1.0) * HALF_PI);
   float glow = max(globals.keyLight.w * exp(-max(depth, 0.0) / 2.4) - 0.017, 0.0) * lobe * lobe;
   vec3 lit = face * globals.opticsRim.x + vec3(dot(face, LUMA) * globals.opticsRim.y + globals.opticsRim.z);
-  vec3 interior = mix(face, lit, (line * globals.specular.w + glow) * field.rimLight);
+  vec3 interior = mix(face, lit, line * globals.specular.w + glow);
 
   vec2 contentOffset = -field.gradient * globals.content.y * bend;
   interior = applyGlassContent(interior, fragCoord, shapeCount, 1.0, contentOffset, contentOffset, contentOffset);

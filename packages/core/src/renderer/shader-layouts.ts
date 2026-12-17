@@ -39,9 +39,9 @@ export const GlobalsLayout = structLayout({
 /** Storage layout for one glass shape's inverse transform and geometry. */
 export const ShapeDataLayout = structLayout({
   inverse0: vec4('a', 'c', 'e', 'minimumScale'),
-  inverse1: vec4('b', 'd', 'f', 'cornerExtent'),
-  geometry: vec4('halfWidth', 'halfHeight', 'cornerExponent', 'cornerReach'),
-  contentRange: vec4('start', 'count', 'rimFalloff'),
+  inverse1: vec4('b', 'd', 'f', 'cornerRadius'),
+  geometry: vec4('halfWidth', 'halfHeight', 'cornerSmoothingX', 'cornerSmoothingY'),
+  contentRange: vec4('start', 'count', 'fan'),
   submersionGrid: vec4('offset', 'columns', 'rows'),
   optics: vec4('amount', 'height', 'growth', 'cap'),
 })

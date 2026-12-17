@@ -7,6 +7,7 @@ import {
   ShapeDataLayout,
   SubmersionCellDataLayout,
 } from './renderer/shader-layouts'
+import { CORNER_EXPONENT_GAIN, CORNER_EXTENT_GAIN, CORNER_REACH_GAIN } from './corner-smoothing'
 
 const FULLSCREEN_VERTEX = /* wgsl */ `
 struct VertexOutput {
@@ -159,6 +160,9 @@ struct VertexOutput {
 // globals.sdf.x toggles that normal gate; when disabled, every pair receives
 // the full configured smoothing distance.
 const SDF_EPSILON: f32 = 0.0001;
+const CORNER_REACH_GAIN: f32 = ${CORNER_REACH_GAIN};
+const CORNER_EXTENT_GAIN: f32 = ${CORNER_EXTENT_GAIN};
+const CORNER_EXPONENT_GAIN: f32 = ${CORNER_EXPONENT_GAIN};
 const SDF_NORMAL_ANGLE_INV_PI: f32 = 0.3183098861837907;
 const SDF_SMOOTH_UNION_DEPTH: f32 = 0.25;
 const SDF_BLEND_SUPPORT_KERNEL_RADIUS: i32 = 2;
@@ -180,7 +184,6 @@ struct SdfSample {
   submergedArea: f32,
   // Native lens values of the shape (strength, depth, growth, luma cap), blended like the normal.
   optics: vec4f,
-  rimLight: f32,
 };
 
 struct SmoothUnionResult {
@@ -216,27 +219,31 @@ fn shapeLocalPos(shape: ShapeData, pos: vec2f) -> vec2f {
   );
 }
 
-// Signed distance to the superellipse corner |x/e|^p + |y/e|^p = 1 and its normal.
-fn cornerSample(q: vec2f, extent: f32, exponent: f32) -> vec3f {
+// Signed distance estimate to the corner |x/ex|^px + |y/ey|^py = 1 (exact for arcs) and its normal.
+fn cornerSample(q: vec2f, extent: vec2f, exponent: vec2f) -> vec3f {
   let a = max(q, vec2f(0.0)) / extent;
-  let f = max(pow(pow(a.x, exponent) + pow(a.y, exponent), 1.0 / exponent), SDF_EPSILON);
-  let slope = pow(a / f, vec2f(exponent - 1.0)) / extent;
+  let mean = 0.5 * (exponent.x + exponent.y);
+  let sum = max(pow(a.x, exponent.x) + pow(a.y, exponent.y), 0.000001);
+  let f = pow(sum, 1.0 / mean);
+  let slope = f / (mean * sum) * exponent * pow(a, exponent - vec2f(1.0)) / extent;
   let steepness = max(length(slope), 0.000001);
   return vec3f((f - 1.0) / steepness, slope / steepness);
 }
 
 // CPU hit testing uses the same outline in renderer/interaction.ts.
-fn sdSmoothRoundRect(edge: vec2f, extent: f32, exponent: f32) -> f32 {
-  let q = edge + vec2f(extent);
+fn sdSmoothRoundRect(edge: vec2f, radius: f32, smoothing: vec2f) -> f32 {
+  let extent = radius * (vec2f(1.0) + CORNER_EXTENT_GAIN * smoothing);
+  let q = edge + extent;
   if (min(q.x, q.y) <= 0.0) {
     return max(edge.x, edge.y);
   }
-  // The first estimate is exact for arcs. For squircles, walk to the curve and
-  // measure the straight distance, so the lens keeps its depth around corners.
+  let exponent = vec2f(2.0) + CORNER_EXPONENT_GAIN * smoothing;
   var estimate = cornerSample(q, extent, exponent);
-  if (exponent <= 2.0) {
+  if (max(smoothing.x, smoothing.y) <= 0.0) {
     return estimate.x;
   }
+  // Walk to the curve and measure the straight distance, so the lens keeps its
+  // depth around smoothed corners.
   var foot = q;
   for (var i = 0; i < 2; i = i + 1) {
     foot = foot - estimate.x * estimate.yz;
@@ -244,28 +251,28 @@ fn sdSmoothRoundRect(edge: vec2f, extent: f32, exponent: f32) -> f32 {
   }
   foot = foot - estimate.x * estimate.yz;
   let a = q / extent;
-  return select(-1.0, 1.0, pow(a.x, exponent) + pow(a.y, exponent) > 1.0) * distance(q, foot);
+  return select(-1.0, 1.0, pow(a.x, exponent.x) + pow(a.y, exponent.y) > 1.0) * distance(q, foot);
 }
 
-// Direction macOS bends and lights the glass along: straight out from the sides,
-// and fanning out from the corner box in the corners. It equals the outline's
-// normal on arcs and is smoother than it on squircles.
-fn roundRectNormal(localPos: vec2f, edge: vec2f, reach: f32) -> vec2f {
-  let side = select(vec2f(-1.0), vec2f(1.0), localPos >= vec2f(0.0));
-  let q = edge + vec2f(reach);
-  if (min(q.x, q.y) <= 0.0) {
-    return select(vec2f(0.0, side.y), vec2f(side.x, 0.0), q.x >= q.y);
-  }
-  return side * normalize(q);
+// Direction macOS bends and lights the glass along: straight out from the sides
+// and fanning out across the corner box, which equals the outline's normal on
+// arcs. Large regular glass turns it halfway to the line from the centre.
+fn roundRectNormal(centered: vec2f, halfSize: vec2f, radius: f32, smoothing: vec2f, fan: f32) -> vec2f {
+  let side = select(vec2f(-1.0), vec2f(1.0), centered >= vec2f(0.0));
+  let reach = radius * (1.0 + CORNER_REACH_GAIN * min(smoothing.x, smoothing.y));
+  let q = abs(centered) - halfSize + vec2f(reach);
+  let corner = side * normalize(max(q, vec2f(SDF_EPSILON)));
+  let straight = select(vec2f(0.0, side.y), vec2f(side.x, 0.0), q.x >= q.y);
+  return mix(select(corner, straight, min(q.x, q.y) <= 0.0), centered / halfSize, fan);
 }
 
 // Distance (x) and normal (yz) of one shape in device pixels.
 fn shapeField(shape: ShapeData, localPos: vec2f) -> vec3f {
   let halfSize = shape.geometry.xy;
   let edge = abs(localPos - halfSize) - halfSize;
-  let normal = roundRectNormal(localPos - halfSize, edge, shape.geometry.w);
+  let normal = roundRectNormal(localPos - halfSize, halfSize, shape.inverse1.w, shape.geometry.zw, shape.contentRange.z);
   return vec3f(
-    sdSmoothRoundRect(edge, shape.inverse1.w, shape.geometry.z) * shape.inverse0.w,
+    sdSmoothRoundRect(edge, shape.inverse1.w, shape.geometry.zw) * shape.inverse0.w,
     normalizeSdfGradient(vec2f(
       dot(vec2f(shape.inverse0.x, shape.inverse1.x), normal),
       dot(vec2f(shape.inverse0.y, shape.inverse1.y), normal),
@@ -335,8 +342,7 @@ fn shapeSubmergedArea(shape: ShapeData, localPos: vec2f) -> f32 {
 fn shapeSdfSample(shape: ShapeData, pos: vec2f) -> SdfSample {
   let localPos = shapeLocalPos(shape, pos);
   let field = shapeField(shape, localPos);
-  let rimLight = 1.0 - shape.contentRange.z * min(abs(localPos.x / max(shape.geometry.x, SDF_EPSILON) - 1.0), 1.0);
-  return SdfSample(field.x, field.yz, shapeSubmergedArea(shape, localPos), shape.optics, rimLight);
+  return SdfSample(field.x, field.yz, shapeSubmergedArea(shape, localPos), shape.optics);
 }
 
 fn normalGateForSamples(left: SdfSample, right: SdfSample) -> f32 {
@@ -444,12 +450,11 @@ fn smoothUnion(
     normalizeSdfGradient(left.gradient * unionResult.leftWeight + right.gradient * unionResult.rightWeight),
     submergedArea,
     left.optics * unionResult.leftWeight + right.optics * unionResult.rightWeight,
-    left.rimLight * unionResult.leftWeight + right.rimLight * unionResult.rightWeight,
   );
 }
 
 fn sceneSdfSample(pos: vec2f, shapeCount: u32, smoothing: f32) -> SdfSample {
-  var result = SdfSample(1e5, vec2f(0.0, -1.0), 0.0, vec4f(0.0), 1.0);
+  var result = SdfSample(1e5, vec2f(0.0, -1.0), 0.0, vec4f(0.0));
   var found = false;
 
   for (var i = 0u; i < shapeCount; i = i + 1u) {
@@ -830,7 +835,7 @@ fn nativeGlass(uv: vec2f, fragCoord: vec2f, shapeCount: u32) -> vec4f {
   let lobe = cos(min(angle * 1.4516, 1.0) * HALF_PI);
   let glow = max(globals.keyLight.w * exp(-max(depth, 0.0) / 2.4) - 0.017, 0.0) * lobe * lobe;
   let lit = face * globals.opticsRim.x + vec3f(dot(face, LUMA) * globals.opticsRim.y + globals.opticsRim.z);
-  var interior = mix(face, lit, (line * globals.specular.w + glow) * field.rimLight);
+  var interior = mix(face, lit, line * globals.specular.w + glow);
 
   let contentOffset = -field.gradient * globals.content.y * bend;
   interior = applyGlassContent(interior, fragCoord, shapeCount, 1.0, contentOffset, contentOffset, contentOffset);

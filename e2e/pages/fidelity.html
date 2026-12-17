@@ -55,7 +55,7 @@ window.__show = async (id, params = {}, presets = null) => {
     container.add(new Glass({
       x: shape.x, y: shape.y, width: shape.w, height: shape.h,
       cornerRadius: radius,
-      cornerSmoothing: shape.shape === 'rect' ? 0.6 : 0,
+      cornerSmoothing: 0.6,
     }))
   }
   scene.add(bg)
