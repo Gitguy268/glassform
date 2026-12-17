@@ -118,6 +118,33 @@ export function nativeShapeOptics(optics: GlassOptics, size: number, limits: Nat
   }
 }
 
+/**
+ * How glass recolours its backdrop: face = level(luma) + chroma(luma) * (colour - luma).
+ * `black` and `white` are the closest straight line, for renderers without curves.
+ */
+export function nativeFace(
+  optics: GlassOptics,
+  size: number,
+  face: { saturation: number; whiteLevel: number; blackLevel: number; faceMaxLuma: number },
+) {
+  const { fill, chromaBoost, lift } = NATIVE_RECIPES[optics]
+  const limits = { thickness: 0, bezelWidth: 0, displacementFactor: 0, faceMaxLuma: face.faceMaxLuma }
+  const { cap, growth } = nativeShapeOptics(optics, size, limits)
+  const range = face.whiteLevel - face.blackLevel
+  const keep = (luma: number) => 1 - cap * luma ** 1.15
+  const level = (luma: number) => {
+    const curve = (face.blackLevel + luma * range) * keep(luma)
+    const filled = curve + fill * (1 - curve)
+    return filled + growth * (lift[0] + (lift[1] + lift[2] * filled) * filled)
+  }
+  const chroma = (luma: number) =>
+    face.saturation * range * (1 - fill) * chromaBoost * keep(luma) * (1 + growth * lift[3])
+  const samples = Array.from({ length: 11 }, (_, index) => index / 10)
+  const mean = samples.reduce((sum, luma) => sum + level(luma), 0) / 11
+  const slope = samples.reduce((sum, luma) => sum + (luma - 0.5) * (level(luma) - mean), 0) / 1.1
+  return { level, chroma, black: mean - slope / 2, white: mean + slope / 2 }
+}
+
 // What macOS maps black (…Black) and white (…White) glass to under a tint, for
 // hue 0: the largest and smallest channel, in thousandths. Rows are HSV
 // saturation 1/8..1, columns HSV value 0.5..1 in steps of 1/8. Sampled from the
