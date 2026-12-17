@@ -62,12 +62,24 @@ All engines: SSIM 0.941, ΔE 2.10, 70.5 % under ΔE 2 (before: 0.741 / 6.67). TI
 3. Publish: gh repo create Gitguy268/glassform --public (topics, description, homepage), push (gh credential helper), enable Pages (workflow), Vercel deploy (--archive=tgz), rolling release via ~/rolling-release (kind web, pages ["Pages","pages.yml"]), portfolio card (check.mjs count +1).
 
 ## Native model rebuild (2026-12-17, branch `native-model`)
-- The November captures were taken from an **inactive window**: no rim light, heavy blur, no visible lens. The 0.941 score measured the wrong look.
-- `fidelity/native` now captures its own windows through `SCShareableContent.currentProcess` (no Screen Recording permission) and makes every window report itself active. `--inactive` gives the old look.
-- Plan: 1) recapture 41 scenes active, 2) implement the measured model (size laws, lens, blur fill, face colour, rim matrix, hairline, tint matrix, continuous corners) in WGSL + GLSL, 3) score, 4) README/site/report, 5) PR (do not merge), ask before the Vercel deploy.
+- The November captures were taken from an **inactive window**: no rim light, heavy blur, no visible lens. The 0.941 score measured the wrong look. The old renderer scores SSIM 0.842 / dE 6.86 on the active captures.
+- `fidelity/native/capture.sh` captures its own windows through `SCShareableContent.currentProcess` (no Screen Recording permission) and makes every window report itself active. `--inactive` on the app gives the old look. Two runs give byte-identical PNGs.
+- Result: every GPU engine SSIM 0.9881, dE 0.575, 95.0 % under dE 2. CSS tier 0.954 / 1.47 (Chromium SVG filter), 0.909 / 3.16 (filter off).
+- Frame cost: about 12 % more than the old shader (60 vs 54 ms, WebGL2, 2880x1800, four shapes, forced readback, M4).
+- tune.mjs, tuning.json and presets.generated.ts are gone; numbers live in `native-glass.ts` and `materials.ts`.
 
-Laws (s = short side in pt, t = clamp((s-64)/96), d = depth from the edge in pt):
-- lens: displacement = amount * (1 - sqrt(1 - (1 - d/h)^2)), inward. regular amount min(s/2, 60), h min(s/4, 20); clear amount min(0.65 s, 60), h min(0.36 s, 20).
-- face clear: sat 1.06, white 1.08, black 0.125 (same in light and dark). regular dark: 1.3 / 1.125 / 0.125, then * (1 - (1 - m) * 0.892 * luma^1.15), m = 0.6 - 0.25 clamp((s-64)/40). regular light: grey 0.4 + 0.63 L with 20 % white fill, chroma gain 0.99 (1 - 0.1 L).
-- rim: c + (A(d) W(angle)) * (M c - c) with the vibrantColorMatrix M per variant; hairline outside the edge subtracts 0.25.
+Laws (s = short side in pt, t = clamp((s-64)/96), d = depth from the edge in pt, blur radii are about 2.2 sigma):
+- lens: displacement = amount * (1 - sqrt(1 - (1 - d/h)^2)), inward. regular amount min(s/2, 60), h min(s/4, 20); clear amount min(0.65 s, 60), h min(0.36 s, 20). `tests/native-glass.test.ts` checks these against Core Animation's own values.
+- direction (lens and rim): radial from a corner box of r * (1 + 0.528665 * smoothing), straight out from the sides. Regular glass with s > 64 turns it halfway to position / half size.
+- corners: each axis is smoothed by min(1, (half/r - 1) / 0.528665); |x/ex|^px + |y/ey|^py = 1 with e = r (1 + 0.3 a), p = 2 + 0.75 a. Within half a point of SwiftUI's outline.
+- backdrop, clear: 50 % sharp + 50 % displaced blur (radius 4.8). regular: sharp mixed with a displaced blur (radius 9) by t, then 90 % lighten (light) or darken (dark) with an undisplaced blur (radius 32), then 50 % of that blur.
+- spill: t * 0.196 (light) or t * 0.113 (dark) of a blur with sigma 55 pt.
+- face clear: sat 1.11, white 1.08, black 0.125 (same in light and dark). regular dark: 1.3 / 1.125 / 0.125, then * (1 - (1 - m) * 0.892 * luma^1.15), m = 0.6 - 0.25 clamp((s-64)/40). regular light: 1.2 / 1.03 / 0.4 with gain 0.65 and m = 0.94, then 20 % white fill, chroma * 1.6. Large shapes add t * (a + b L + c L^2), see `lift`.
+- rim: c + (line(d) W(angle) + glow(d)) * (M c - c) with the vibrantColorMatrix M per variant; hairline outside the edge subtracts 0.25.
 - tint: 3x4 matrix on the face colour; light maps luma 0 -> table(hsv), luma 1 -> the tint itself; regular dark uses its own table.
+- shadow: black 0.3, y 8, radius 53 at 160 pt; a tenth of it on small controls.
+
+Gotchas:
+- TypeScript 7 has no compiler API, which tsup needs; it is pinned to 6.0 and Dependabot ignores the major.
+- A CSS superellipse has one exponent for both axes, so the CSS tier keeps plain arcs for capsules.
+- Vercel only updates through a manual CLI deploy.

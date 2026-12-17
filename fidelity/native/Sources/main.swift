@@ -111,23 +111,6 @@ func makeBackgrounds(dir: URL) throws {
   try draw("white") { $0.setFillColor(cg("#ffffff")); $0.fill(CGRect(x: 0, y: 0, width: w, height: h)) }
   try draw("black") { $0.setFillColor(cg("#000000")); $0.fill(CGRect(x: 0, y: 0, width: w, height: h)) }
 
-  // Calibration charts: linear ramps survive any symmetric blur, so they read
-  // out refraction; steps read out the blur kernel.
-  for (name, horizontal) in [("ramp-x", true), ("ramp-y", false)] {
-    try draw(name) { ctx in
-      let g = CGGradient(colorsSpace: srgb, colors: [cg("#000000"), cg("#ffffff")] as CFArray, locations: nil)!
-      ctx.drawLinearGradient(g, start: .zero, end: horizontal ? CGPoint(x: w, y: 0) : CGPoint(x: 0, y: h), options: [])
-    }
-  }
-  try draw("step-x") { ctx in
-    ctx.setFillColor(cg("#000000")); ctx.fill(CGRect(x: 0, y: 0, width: w / 2, height: h))
-    ctx.setFillColor(cg("#ffffff")); ctx.fill(CGRect(x: w / 2, y: 0, width: w / 2, height: h))
-  }
-  try draw("line-x") { ctx in
-    ctx.setFillColor(cg("#000000")); ctx.fill(CGRect(x: 0, y: 0, width: w, height: h))
-    ctx.setFillColor(cg("#ffffff")); ctx.fill(CGRect(x: w / 2 - 4, y: 0, width: 8, height: h))
-  }
-
   try draw("gradient") { ctx in
     let colors = ["#ff375f", "#ff9f0a", "#ffd60a", "#30d158", "#64d2ff", "#5e5ce6"].map(cg) as CFArray
     let gradient = CGGradient(colorsSpace: srgb, colors: colors, locations: nil)!
