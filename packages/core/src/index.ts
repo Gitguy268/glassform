@@ -29,7 +29,7 @@ export {
   setMaterialPresets,
 } from './materials'
 export type { GlassAppearance, GlassMaterial, GlassVariant, MaterialParameters } from './materials'
-export { GENERATED_PRESETS_INFO } from './presets.generated'
+export type { GlassOptics } from './native-glass'
 export type { HtmlContentMode } from './renderer/pixel-sources'
 export const sdfUtils = sdfUtilsValues
 export namespace sdfUtils {

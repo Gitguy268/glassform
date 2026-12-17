@@ -15,6 +15,7 @@ import {
   type DomLeafOptions,
   type DomLeafSizing,
 } from '@glassform/layout/dom'
+import type { GlassOptics } from './native-glass'
 import {
   Container as SceneContainer,
   Glass as SceneGlass,
@@ -1242,6 +1243,16 @@ export class GlassContainer extends SingleChildUiNode<LayoutNode, SceneContainer
   set faceMaxLuma(value: number) {
     if (setProperty(this.sceneNode, 'faceMaxLuma', value)) {
       this.invalidateFrame('faceMaxLuma')
+    }
+  }
+
+  get optics(): GlassOptics | null {
+    return this.sceneNode.optics
+  }
+
+  set optics(value: GlassOptics | null) {
+    if (setProperty(this.sceneNode, 'optics', value)) {
+      this.invalidateFrame('optics')
     }
   }
 

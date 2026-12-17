@@ -3,6 +3,8 @@ import {
   globalsValues,
   htmlCompositeValues,
   packContainerShapes,
+  resolveBodyBlur,
+  resolveShadowBlur,
   resolveSpecularWidthPx,
   shapeDataValues,
   submersionCellValues,
@@ -439,20 +441,33 @@ export class WebGpuGlassCore {
     })
   }
 
-  /** Renders the container shadow mask, blurs it, and composites it under the glass. */
-  private renderShadow(
+  /** Softer backdrop layer of native glass; small shapes and clear glass reuse the backdrop blur. */
+  private renderNativeBody(
     encoder: GPUCommandEncoder,
     source: GPUTexture,
-    target: GPUTexture,
+    blurredBackdrop: GPUTexture,
     targetContainer: Container,
+    shapes: PackedShapeCpuData[],
   ) {
-    if (
-      targetContainer.opacity <= 0 ||
-      targetContainer.shadowColor.a <= 0 ||
-      !this.shapesBuffer?.buffer ||
-      !this.targets
-    ) {
-      return false
+    const radiusPx = resolveBodyBlur(targetContainer, shapes) * this.currentDpr
+    if (radiusPx <= 0 || !this.targets) {
+      return blurredBackdrop
+    }
+    return renderAdaptiveBlur({
+      device: this.device,
+      sampler: this.sampler,
+      encoder,
+      source,
+      radiusPx,
+      chain: this.targets.displacementBlur,
+      resources: this.displacementBlurResources,
+    })
+  }
+
+  /** Renders and blurs the container's shadow mask. */
+  private renderShadowMask(encoder: GPUCommandEncoder, targetContainer: Container, shapes: PackedShapeCpuData[]) {
+    if (!this.shouldRenderShadow(targetContainer) || !this.shapesBuffer?.buffer || !this.targets) {
+      return null
     }
 
     const rawLevel = this.targets.shadowBlur.levels[0]
@@ -468,16 +483,20 @@ export class WebGpuGlassCore {
       clearValue: { r: 0, g: 0, b: 0, a: 0 },
     })
 
-    const blurredMask = renderAdaptiveBlur({
+    return renderAdaptiveBlur({
       device: this.device,
       sampler: this.sampler,
       encoder,
       source: rawLevel.ping,
-      radiusPx: targetContainer.shadowBlur * this.currentDpr,
+      radiusPx: resolveShadowBlur(targetContainer, shapes) * this.currentDpr,
       chain: this.targets.shadowBlur,
       resources: this.shadowBlurResources,
     })
 
+  }
+
+  /** Composites a blurred shadow mask under the glass. */
+  private compositeShadow(encoder: GPUCommandEncoder, source: GPUTexture, target: GPUTexture, blurredMask: GPUTexture) {
     const compositeBindGroup = createPipelineBindGroup(this.device, this.shadowCompositePipeline, [
       { binding: 0, resource: this.sampler },
       { binding: 1, resource: source.createView() },
@@ -489,8 +508,6 @@ export class WebGpuGlassCore {
       bindGroup: compositeBindGroup,
       target,
     })
-
-    return true
   }
 
   /** Returns whether rendering this container will add a shadow composition pass. */
@@ -565,6 +582,7 @@ export class WebGpuGlassCore {
     blurredBackdrop: GPUTexture,
     displacementField: GPUTexture,
     target: GPUTexture,
+    shadowMask: GPUTexture | null,
   ) {
     if (!this.shapesBuffer?.buffer) {
       return
@@ -587,6 +605,7 @@ export class WebGpuGlassCore {
       { binding: 6, resource: contentTexture.createView() },
       { binding: 7, resource: contentEntriesBindingResource },
       { binding: 8, resource: displacementField.createView() },
+      { binding: 9, resource: (shadowMask ?? displacementField).createView() },
     ])
     drawFullscreenPass(encoder, {
       pipeline: this.glassPipeline,
@@ -692,7 +711,7 @@ export class WebGpuGlassCore {
         chain: this.targets.backdropBlur,
         resources: this.backdropBlurResources,
       })
-      if (blurRadiusPx <= 0 && this.shouldRenderShadow(entry.child)) {
+      if (blurRadiusPx <= 0 && !entry.child.optics && this.shouldRenderShadow(entry.child)) {
         // With zero blur the "blurred" backdrop is the sharp scene texture.
         // The shadow pass below swaps the ping-pong targets before the glass
         // pass, which would otherwise make that texture become the glass render
@@ -701,7 +720,9 @@ export class WebGpuGlassCore {
         blurredBackdrop = this.targets.backdropBlur.levels[0].pong
         this.blitTexture(composer.encoder, composer.current, blurredBackdrop)
       }
-      const displacementField = this.renderDisplacementField(composer.encoder, entry.child)
+      const displacementField = entry.child.optics
+        ? this.renderNativeBody(composer.encoder, composer.current, blurredBackdrop, entry.child, packedShapes.shapes)
+        : this.renderDisplacementField(composer.encoder, entry.child)
       if (!displacementField) {
         continue
       }
@@ -719,11 +740,21 @@ export class WebGpuGlassCore {
         )
       }
 
-      if (this.renderShadow(composer.encoder, composer.current, composer.next, entry.child)) {
+      const shadowMask = this.renderShadowMask(composer.encoder, entry.child, packedShapes.shapes)
+      // Native glass applies its shadow itself, so that it refracts the scene without it.
+      if (shadowMask && !entry.child.optics) {
+        this.compositeShadow(composer.encoder, composer.current, composer.next, shadowMask)
         composer.submitAndSwap()
       }
 
-      this.renderContainer(composer.encoder, composer.current, blurredBackdrop, displacementField, composer.next)
+      this.renderContainer(
+        composer.encoder,
+        composer.current,
+        blurredBackdrop,
+        displacementField,
+        composer.next,
+        shadowMask,
+      )
       composer.submitAndSwap()
 
       if (metricsState && scheduledMetricsReadback) {

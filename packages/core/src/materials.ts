@@ -1,6 +1,5 @@
 import type { ContainerInit } from './scene'
 import type { RgbaColor } from './types'
-import { GENERATED_PRESETS } from './presets.generated'
 
 /** Glass variants, named after SwiftUI's `Glass.regular`, `.clear` and `.identity`. */
 export type GlassVariant = 'regular' | 'clear' | 'identity'
@@ -52,36 +51,39 @@ export type MaterialParameters = Required<
     | 'keyLightColorBias'
     | 'faceMaxLuma'
     | 'adaptiveBezel'
+    | 'optics'
   >
 >
 
 /**
- * Starting points read from the `glassBackground` Core Animation filter that
- * SwiftUI's `.glassEffect()` uses on macOS 27.2.1, per variant and appearance
- * (fidelity/native-captures/native-filters.json):
- *
- * | preset        | blur | face white / black | saturation | max luma |
- * | regular light | 5    | 0.96 / 0.40        | 1.2        | 1        |
- * | regular dark  | 5    | 1.125 / 0.08       | 1.3        | 0.575    |
- * | clear light   | 6.39 | 0.95 / 0.20        | 1.0        | 1        |
- * | clear dark    | 6.39 | 0.80 / 0.05        | 1.0        | 1        |
- *
- * Refraction height follows the shape (a quarter of its short side, capped at
- * 20 pt), which `adaptiveBezel` reproduces. No chromatic aberration is set.
- * Values the filter does not expose directly (rim light, key light depth,
- * thickness, shadow) are fitted by fidelity/tune.mjs into
- * presets.generated.ts, which takes precedence when present.
+ * Presets for the native recipe (native-glass.ts). Face levels, saturation and
+ * luma caps are the ones macOS 27.2 puts in its `glassBackground` filter; the
+ * rest was measured from active windows, see docs/PROGRESS.md.
  */
 const BASE: MaterialParameters = {
-  // Core Animation's blur radius 5 is a much wider kernel than a 5 px
-  // Gaussian: 6 pt stripes vanish entirely under native glass.
-  blur: 14,
+  // Radii here are about 2.2 sigma: the wide layer of regular glass is a 15 pt Gaussian.
+  blur: 33,
   bezelWidth: 20,
-  thickness: 20,
+  thickness: 60,
   displacementFactor: 1,
+  dispersion: 0,
+  optics: 'regular-light',
+  tint: { r: 1, g: 1, b: 1, a: 0 },
+  saturation: 1.2,
+  whiteLevel: 1.03,
+  blackLevel: 0.4,
+  faceMaxLuma: 0.94,
+  specularOpacity: 1,
+  keyLightAmount: 0.512,
+  // Full strength is reached at 160 pt; small controls get a tenth of it.
+  shadowColor: { r: 0, g: 0, b: 0, a: 0.3 },
+  shadowOffsetX: 0,
+  shadowOffsetY: 8,
+  shadowBlur: 53,
+  shadowSpread: 0,
+  // Only used when `optics` is set to null.
   displacementBlur: 2,
   ior: 1.5,
-  dispersion: 0,
   surfaceProfile: 'convex',
   lightDirection: -Math.PI / 4,
   specularStrength: 1,
@@ -89,21 +91,8 @@ const BASE: MaterialParameters = {
   specularFalloff: 1,
   oppositeSpecularStrength: 0.6,
   specularSharpness: 2,
-  specularOpacity: 0.5,
   reflectionOffset: 12,
-  tint: { r: 1, g: 1, b: 1, a: 0 },
-  // The native filter's shadow opacity is 0 for plain glass.
-  shadowColor: { r: 0, g: 0, b: 0, a: 0 },
-  shadowOffsetX: 0,
-  shadowOffsetY: 4,
-  shadowBlur: 12,
-  shadowSpread: 0,
-  saturation: 1.2,
-  whiteLevel: 0.96,
-  blackLevel: 0.4,
-  faceMaxLuma: 1,
   adaptiveBezel: true,
-  keyLightAmount: 0.18,
   keyLightAngle: Math.PI / 2,
   keyLightSpread: (Math.PI * 2) / 3,
   keyLightHeight: 0.5,
@@ -113,6 +102,7 @@ const BASE: MaterialParameters = {
 type PresetKey = `${GlassVariant}-${GlassAppearance}`
 
 const IDENTITY: Partial<MaterialParameters> = {
+  optics: null,
   blur: 0,
   thickness: 0,
   displacementFactor: 0,
@@ -127,35 +117,31 @@ const IDENTITY: Partial<MaterialParameters> = {
   shadowColor: { r: 0, g: 0, b: 0, a: 0 },
 }
 
-/** Presets per variant and appearance, before tuning. */
+// SwiftUI draws clear glass the same way in light and dark mode.
+const CLEAR: MaterialParameters = {
+  ...BASE,
+  blur: 4,
+  optics: 'clear',
+  saturation: 1.11,
+  whiteLevel: 1.08,
+  blackLevel: 0.125,
+  faceMaxLuma: 1,
+  shadowColor: { r: 0, g: 0, b: 0, a: 0 },
+}
+
+/** Built-in presets per variant and appearance. */
 export const DEFAULT_MATERIAL_PRESETS: Record<PresetKey, MaterialParameters> = {
   'regular-light': BASE,
   'regular-dark': {
     ...BASE,
+    optics: 'regular-dark',
     saturation: 1.3,
     whiteLevel: 1.125,
-    blackLevel: 0.08,
-    faceMaxLuma: 0.575,
-    specularOpacity: 0.35,
-    keyLightAmount: 0.12,
+    blackLevel: 0.125,
+    faceMaxLuma: 0.6,
   },
-  'clear-light': {
-    ...BASE,
-    blur: 16,
-    saturation: 1,
-    whiteLevel: 0.95,
-    blackLevel: 0.2,
-    keyLightAmount: 0.14,
-  },
-  'clear-dark': {
-    ...BASE,
-    blur: 16,
-    saturation: 1,
-    whiteLevel: 0.8,
-    blackLevel: 0.05,
-    specularOpacity: 0.3,
-    keyLightAmount: 0.1,
-  },
+  'clear-light': CLEAR,
+  'clear-dark': CLEAR,
   'identity-light': { ...BASE, ...IDENTITY } as MaterialParameters,
   'identity-dark': { ...BASE, ...IDENTITY } as MaterialParameters,
 }
@@ -170,14 +156,14 @@ function mergePresets(presets: Partial<Record<string, Partial<MaterialParameters
   return next
 }
 
-let activePresets: Record<PresetKey, MaterialParameters> = mergePresets(GENERATED_PRESETS)
+let activePresets: Record<PresetKey, MaterialParameters> = DEFAULT_MATERIAL_PRESETS
 
-/** Replaces the presets used by {@link resolveMaterial} (the tuner output uses this). */
+/** Overrides the presets used by {@link resolveMaterial}; anything left out keeps its built-in value. */
 export function setMaterialPresets(presets: Partial<Record<PresetKey, Partial<MaterialParameters>>>) {
-  activePresets = mergePresets({ ...GENERATED_PRESETS, ...presets })
+  activePresets = mergePresets(presets)
 }
 
-/** The presets currently in use (hand presets merged with tuned ones). */
+/** The presets currently in use. */
 export function getMaterialPresets() {
   return activePresets
 }
@@ -204,9 +190,6 @@ export function parseColor(color: string | RgbaColor): RgbaColor {
   }
 }
 
-/** Strength a SwiftUI-style tint is applied with (alpha scales it). Fitted to native captures: macOS tints empty glass only faintly. */
-const TINT_STRENGTH = 0.08
-
 /** Resolves a material description into Container parameters. */
 export function resolveMaterial(material: GlassMaterial = {}): MaterialParameters {
   const variant = material.variant ?? 'regular'
@@ -215,10 +198,9 @@ export function resolveMaterial(material: GlassMaterial = {}): MaterialParameter
   if (!material.tint) {
     return { ...preset, tint: { ...preset.tint }, shadowColor: { ...preset.shadowColor } }
   }
-  const tint = parseColor(material.tint)
   return {
     ...preset,
-    tint: { r: tint.r, g: tint.g, b: tint.b, a: Math.min(1, TINT_STRENGTH * tint.a) },
+    tint: parseColor(material.tint),
     shadowColor: { ...preset.shadowColor },
   }
 }

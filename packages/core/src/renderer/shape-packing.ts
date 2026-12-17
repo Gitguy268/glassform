@@ -20,6 +20,8 @@ import {
   type ShapeSubmersionGrid,
   type TransformedShapeBounds,
 } from '../sdf'
+import { resolveCorner } from '../corner-smoothing'
+import { NATIVE_RECIPES, nativeShapeOptics, nativeTintMatrix } from '../native-glass'
 import type { SpecularWidth, SurfaceProfile } from '../types'
 import type { GlassContentRange } from './content-source'
 import { getCopiedCssSize, getTextureUvScale } from './dom-content-sync'
@@ -47,6 +49,8 @@ export type PackedShapeCpuData = ShapeSubmersionEntry & {
   halfWidth: number
   inverse: Matrix2D
   minimumScale: number
+  /** Lens strength (device px) and depth (points), growth and luma cap; zeros without `optics`. */
+  optics: ReturnType<typeof nativeShapeOptics>
   submersionCellOffset: number
   submersionGrid: ShapeSubmersionGrid
   worldDevice: Matrix2D
@@ -68,6 +72,13 @@ export function getSurfaceProfileIndex(profile: SurfaceProfile) {
     return 1
   }
   return 2
+}
+
+const NO_OPTICS = { amount: 0, height: 0, growth: 0, cap: 0 }
+
+/** Applies the shape's transform: strength in device pixels, depth in points on screen. */
+function scaleLens(optics: ReturnType<typeof nativeShapeOptics>, scale: number, dpr: number) {
+  return { ...optics, amount: optics.amount * scale, height: (optics.height * scale) / dpr }
 }
 
 function createDisabledSubmersionGrid(): ShapeSubmersionGrid {
@@ -172,6 +183,7 @@ export function packContainerShapes(
     const contentRange = getContentRange?.(glass)
     const halfWidth = glass.width * 0.5
     const halfHeight = glass.height * 0.5
+    const minimumScale = getMinimumScale(worldDevice)
     packedShapes.push({
       bounds: shapeBounds,
       contentRange: contentRange ?? undefined,
@@ -180,7 +192,10 @@ export function packContainerShapes(
       halfHeight,
       halfWidth,
       inverse,
-      minimumScale: getMinimumScale(worldDevice),
+      minimumScale,
+      optics: container.optics
+        ? scaleLens(nativeShapeOptics(container.optics, Math.min(glass.width, glass.height), container), minimumScale, dpr)
+        : NO_OPTICS,
       submersionCellOffset: 0,
       submersionGrid: createDisabledSubmersionGrid(),
       worldDevice,
@@ -217,6 +232,7 @@ export function packContainerShapes(
 
 /** ShapeDataLayout values for one packed shape. */
 export function shapeDataValues(shape: PackedShapeCpuData) {
+  const corner = resolveCorner(shape.halfWidth, shape.halfHeight, shape.cornerRadius, shape.cornerSmoothing)
   return {
     inverse0: {
       a: shape.inverse.a,
@@ -228,12 +244,13 @@ export function shapeDataValues(shape: PackedShapeCpuData) {
       b: shape.inverse.b,
       d: shape.inverse.d,
       f: shape.inverse.f,
-      cornerRadius: shape.cornerRadius,
+      cornerExtent: corner.extent,
     },
     geometry: {
       halfWidth: shape.halfWidth,
       halfHeight: shape.halfHeight,
-      cornerSmoothing: shape.cornerSmoothing,
+      cornerExponent: corner.exponent,
+      cornerReach: corner.reach,
     },
     contentRange: {
       start: shape.contentRange?.start ?? 0,
@@ -244,6 +261,7 @@ export function shapeDataValues(shape: PackedShapeCpuData) {
       columns: shape.submersionGrid.columns,
       rows: shape.submersionGrid.rows,
     },
+    optics: shape.optics,
   }
 }
 
@@ -281,6 +299,44 @@ export function resolveBezel(container: Container, shapes?: PackedShapeCpuData[]
   const bezelWidth = Math.min(minSide / 4, container.bezelWidth)
   const scale = container.bezelWidth > 0 ? bezelWidth / container.bezelWidth : 1
   return { bezelWidth, thickness: container.thickness * scale }
+}
+
+/** Shadow blur radius in CSS pixels; native glass reaches the full radius at 160 pt. */
+export function resolveShadowBlur(container: Container, shapes: PackedShapeCpuData[]) {
+  if (!container.optics) {
+    return container.shadowBlur
+  }
+  const growth = Math.max(0, ...shapes.map((shape) => shape.optics.growth))
+  return (container.shadowBlur * (1 + 5 * growth)) / 6
+}
+
+/** Blur radius in CSS pixels of the native recipe's second backdrop layer, or 0 when it is not used. */
+export function resolveBodyBlur(container: Container, shapes: PackedShapeCpuData[]) {
+  return container.optics && shapes.some((shape) => shape.optics.growth > 0)
+    ? NATIVE_RECIPES[container.optics].bodyBlur
+    : 0
+}
+
+function opticsValues(container: Container, dpr: number) {
+  const recipe = NATIVE_RECIPES[container.optics ?? 'clear']
+  const [constant, luma, lumaSquared, face] = recipe.lift
+  const tint = nativeTintMatrix(container.tint, container.optics ?? 'clear')
+  const rgb = ([r, g, b]: number[]) => ({ r, g, b })
+  return {
+    optics: { enabled: container.optics ? 1 : 0, pxPerPt: dpr, extend: recipe.extend, bodyMix: recipe.bodyMix },
+    opticsFace: {
+      fill: recipe.fill,
+      chroma: container.saturation * (container.whiteLevel - container.blackLevel) * (1 - recipe.fill) * recipe.chromaBoost,
+      ring: recipe.ring,
+      hairlineBase: recipe.hairlineBase,
+    },
+    opticsLift: { constant, luma, lumaSquared, face },
+    opticsRim: { gain: recipe.rim[0], luma: recipe.rim[1], offset: recipe.rim[2] },
+    // The shadow mask carries the opacity per shape; 1 leaves hand-tuned shadows unchanged.
+    opticsShadow: container.optics ? { base: recipe.shadowBase, growth: recipe.shadowGrowth } : { base: 1, growth: 0 },
+    tintSlope: { ...rgb(tint.slope), perChannel: tint.perChannel },
+    tintOffset: rgb(tint.offset),
+  }
 }
 
 /** GlobalsLayout values for one container. */
@@ -379,6 +435,7 @@ export function globalsValues(
       height: container.keyLightHeight,
       colorBias: container.keyLightColorBias,
     },
+    ...opticsValues(container, dpr),
   }
 }
 
