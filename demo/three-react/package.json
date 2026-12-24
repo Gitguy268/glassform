@@ -14,7 +14,7 @@
     "@glassform/three": "workspace:*",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
-    "three": "^0.187.0"
+    "three": "^0.188.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",

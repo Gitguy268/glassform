@@ -10,7 +10,7 @@
   },
   "dependencies": {
     "@glassform/layout": "workspace:*",
-    "three": "^0.187.0"
+    "three": "^0.188.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
