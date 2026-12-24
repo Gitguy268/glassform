@@ -18,7 +18,7 @@
     "lucide-react": "^1.94.0",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
-    "three": "^0.187.0",
+    "three": "^0.188.0",
     "@glassform/css": "workspace:*",
     "@glassform/three": "workspace:*"
   },
