@@ -6,8 +6,8 @@
 //   GlassformReference --backgrounds <dir>
 //   GlassformReference --capture --scenes <scenes.json> --backgrounds <dir> --out <dir>
 //
-// Launch through `open` (see build.sh / capture.sh) so macOS asks for Screen
-// Recording permission for this app instead of for the terminal.
+// An app may capture its own windows without Screen Recording permission
+// (SCShareableContent.currentProcess), so nothing has to be granted.
 
 import AppKit
 import CoreGraphics
@@ -213,7 +213,7 @@ struct GlassShape: View {
 
 struct SceneView: View {
   let scene: SceneSpec
-  let background: NSImage
+  let background: NSImage?
   var shapes: some View {
     ForEach(Array(scene.shapes.enumerated()), id: \.offset) { _, s in
       GlassShape(spec: s).padding(.leading, s.x).padding(.top, s.y)
@@ -221,7 +221,11 @@ struct SceneView: View {
   }
   var body: some View {
     ZStack(alignment: .topLeading) {
-      Image(nsImage: background).resizable().frame(width: scene.size[0], height: scene.size[1])
+      if let background {
+        Image(nsImage: background).resizable().frame(width: scene.size[0], height: scene.size[1])
+      } else {
+        Color(hex: scene.background).frame(width: scene.size[0], height: scene.size[1])
+      }
       if let spacing = scene.spacing {
         GlassEffectContainer(spacing: spacing) { ZStack(alignment: .topLeading) { shapes } }
       } else {
@@ -236,6 +240,14 @@ struct SceneView: View {
 final class CaptureWindow: NSWindow {
   override var canBecomeKey: Bool { true }
   override var canBecomeMain: Bool { true }
+  // Regular glass reads the window's active state; report active without taking
+  // keyboard focus from whatever the user is doing.
+  var active = true
+  override var isKeyWindow: Bool { active }
+  override var isMainWindow: Bool { active }
+  @objc(_hasActiveAppearance) func hasActiveAppearance() -> Bool { active }
+  @objc(_hasKeyAppearance) func hasKeyAppearance() -> Bool { active }
+  @objc(_hasMainAppearance) func hasMainAppearance() -> Bool { active }
 }
 
 // MARK: - Filter dump
@@ -253,7 +265,17 @@ func jsonValue(_ value: Any?) -> Any {
   if let d = value as? Data, d.count % 4 == 0 {
     return d.withUnsafeBytes { Array($0.bindMemory(to: Float.self)).map(Double.init) }
   }
-  if let v = value as? NSValue { return v.description }
+  if let v = value as? NSValue {
+    // CAColorMatrix: 4 rows of 5 floats.
+    var size = 0
+    NSGetSizeAndAlignment(v.objCType, &size, nil)
+    if size == 80 {
+      var m = [Float](repeating: 0, count: 20)
+      v.getValue(&m, size: 80)
+      return m.map(Double.init)
+    }
+    return v.description
+  }
   return String(describing: value)
 }
 
@@ -278,47 +300,55 @@ func capture(scenesURL: URL, backgroundsDir: URL, outDir: URL) async throws {
   let file = try JSONDecoder().decode(SceneFile.self, from: Data(contentsOf: scenesURL))
   try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
   var filterDump: [String: Any] = [:]
-  let only = arg("--scene")
+  let only = arg("--scenes-only").map { Set($0.split(separator: ",").map(String.init)) }
+  let selected = file.scenes.filter { only?.contains($0.id) ?? true }
+  let batchSize = 24
 
-  for scene in file.scenes where only == nil || scene.id == only {
-    guard let bg = NSImage(contentsOf: backgroundsDir.appendingPathComponent("\(scene.background).png")) else {
-      log("missing background \(scene.background)"); continue
+  for start in stride(from: 0, to: selected.count, by: batchSize) {
+    let batch = selected[start..<min(start + batchSize, selected.count)]
+    var windows: [(SceneSpec, NSWindow)] = []
+    for scene in batch {
+      var bg: NSImage?
+      if !scene.background.hasPrefix("#") {
+        bg = NSImage(contentsOf: backgroundsDir.appendingPathComponent("\(scene.background).png"))
+        guard bg != nil else { log("missing background \(scene.background)"); continue }
+        bg!.size = NSSize(width: scene.size[0], height: scene.size[1])
+      }
+      let rect = NSRect(x: 40, y: 40, width: scene.size[0], height: scene.size[1])
+      let win = CaptureWindow(contentRect: rect, styleMask: [.borderless], backing: .buffered, defer: false)
+      win.active = !args.contains("--inactive")
+      win.isReleasedWhenClosed = false
+      win.hasShadow = false
+      win.isOpaque = true
+      win.level = .floating
+      win.appearance = NSAppearance(named: scene.appearance == "dark" ? .darkAqua : .aqua)
+      // Glass in an inactive window loses its rim light; pin the active look.
+      win.contentView = NSHostingView(rootView: SceneView(scene: scene, background: bg)
+        .environment(\.appearsActive, args.contains("--inactive") ? false : true))
+      win.orderFrontRegardless()
+      windows.append((scene, win))
     }
-    bg.size = NSSize(width: scene.size[0], height: scene.size[1])
-    let rect = NSRect(x: 120, y: 160, width: scene.size[0], height: scene.size[1])
-    let win = CaptureWindow(contentRect: rect, styleMask: [.borderless], backing: .buffered, defer: false)
-    // Windows made in code are released on close by default; Swift releases
-    // them again, which crashed the app after a couple of scenes.
-    win.isReleasedWhenClosed = false
-    win.hasShadow = false
-    win.isOpaque = true
-    win.level = .floating
-    win.appearance = NSAppearance(named: scene.appearance == "dark" ? .darkAqua : .aqua)
-    win.contentView = NSHostingView(rootView: SceneView(scene: scene, background: bg))
-    win.makeKeyAndOrderFront(nil)
-    NSApp.activate()
-    try await Task.sleep(nanoseconds: 900_000_000)
-
-    var filters: [[String: Any]] = []
-    if let layer = win.contentView?.layer { dumpFilters(layer, path: "", into: &filters) }
-    filterDump[scene.id] = ["backingScale": win.backingScaleFactor, "filters": filters]
-
-    let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
-    guard let scWindow = content.windows.first(where: { $0.windowID == CGWindowID(win.windowNumber) }) else {
-      log("window not found for \(scene.id)"); win.close(); continue
+    try await Task.sleep(nanoseconds: 1_200_000_000)
+    let content = try await SCShareableContent.currentProcess
+    for (scene, win) in windows {
+      var filters: [[String: Any]] = []
+      if let layer = win.contentView?.layer { dumpFilters(layer, path: "", into: &filters) }
+      filterDump[scene.id] = ["backingScale": win.backingScaleFactor, "filters": filters]
+      guard let scWindow = content.windows.first(where: { $0.windowID == CGWindowID(win.windowNumber) }) else {
+        log("window not found for \(scene.id)"); continue
+      }
+      let config = SCStreamConfiguration()
+      config.width = Int(scene.size[0]) * file.scale
+      config.height = Int(scene.size[1]) * file.scale
+      config.showsCursor = false
+      config.ignoreShadowsSingleWindow = true
+      config.colorSpaceName = CGColorSpace.sRGB
+      config.pixelFormat = kCVPixelFormatType_32BGRA
+      let image = try await SCScreenshotManager.captureImage(contentFilter: SCContentFilter(desktopIndependentWindow: scWindow), configuration: config)
+      try writePNG(image, to: outDir.appendingPathComponent("\(scene.id).png"))
     }
-    let config = SCStreamConfiguration()
-    config.width = Int(scene.size[0]) * file.scale
-    config.height = Int(scene.size[1]) * file.scale
-    config.showsCursor = false
-    config.ignoreShadowsSingleWindow = true
-    config.colorSpaceName = CGColorSpace.sRGB
-    config.pixelFormat = kCVPixelFormatType_32BGRA
-    let image = try await SCScreenshotManager.captureImage(contentFilter: SCContentFilter(desktopIndependentWindow: scWindow), configuration: config)
-    try writePNG(image, to: outDir.appendingPathComponent("\(scene.id).png"))
-    log("captured \(scene.id) \(image.width)x\(image.height) scale=\(win.backingScaleFactor) glassFilters=\(filters.filter { ($0["filter"] as? String) == "glassBackground" }.count)")
-    win.orderOut(nil)
-    win.close()
+    for (_, win) in windows { win.orderOut(nil); win.close() }
+    log("captured \(min(start + batchSize, selected.count))/\(selected.count)")
   }
 
   let info = ProcessInfo.processInfo.operatingSystemVersion
@@ -346,14 +376,8 @@ guard args.contains("--capture"), let scenes = arg("--scenes"), let bgs = arg("-
   exit(64)
 }
 
-if !CGPreflightScreenCaptureAccess() {
-  CGRequestScreenCaptureAccess()
-  log("NEEDS_PERMISSION: allow GlassformReference in System Settings > Privacy & Security > Screen & System Audio Recording, then run capture again.")
-  exit(2)
-}
-
 let app = NSApplication.shared
-app.setActivationPolicy(.regular)
+app.setActivationPolicy(.accessory)
 Task { @MainActor in
   do {
     try await capture(scenesURL: URL(fileURLWithPath: scenes), backgroundsDir: URL(fileURLWithPath: bgs), outDir: URL(fileURLWithPath: out))

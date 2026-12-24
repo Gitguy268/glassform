@@ -82,7 +82,7 @@ th { color: var(--ink-3); font-weight: 600; }
 .hero-copy h1 { color: #fff; font-size: clamp(40px, 7.5vw, 84px); letter-spacing: -0.045em; line-height: .98; margin: 0 0 14px; text-shadow: 0 2px 30px rgba(0,0,0,.25); }
 .hero-copy p { color: rgba(255,255,255,.94); font-size: clamp(16px, 2.2vw, 20px); margin: 0 auto; max-width: 640px; text-shadow: 0 1px 14px rgba(0,0,0,.3); }
 .hero-actions { display: flex; gap: 10px; justify-content: center; margin-top: 22px; pointer-events: auto; flex-wrap: wrap; }
-.hero-actions a { color: #fff; text-decoration: none; font-weight: 600; padding: 12px 22px; display: inline-block; }
+.hero-actions a { color: #14161a; text-decoration: none; font-weight: 600; padding: 12px 22px; display: inline-block; }
 .support { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 0; }
 .install { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); }
 

@@ -95,32 +95,33 @@ The [docs page](https://gitguy268.github.io/glassform/#/docs) covers every prop,
 
 ## How close to native
 
-"The same as Apple's glass" is only meaningful as a measurement, so glassform measures it. The [`fidelity/`](fidelity) folder holds:
+The [`fidelity/`](fidelity) folder measures the difference with Apple's own glass:
 
-- a SwiftUI app (`fidelity/native`, Command Line Tools only) that renders 41 fixed scenes with `.glassEffect()` and captures them with ScreenCaptureKit, plus the Core Animation filter values macOS uses for each one;
-- `score.mjs`, which renders the same scenes with every backend in Chromium, Firefox and WebKit and scores them inside the glass area with SSIM and CIEDE2000;
-- `tune.mjs`, which fits the material presets to the captures.
+- `native/capture.sh` builds a small SwiftUI app, renders 41 scenes with `.glassEffect()` in active windows and captures them, along with the Core Animation filter values macOS uses. It needs the Command Line Tools and no permissions.
+- `score.mjs` renders the same scenes in every engine and compares them inside the glass plus a 24 px halo.
 
-The presets start from the private `glassBackground` filter values SwiftUI uses on macOS 27.2.1 for each variant and appearance (blur, face levels, saturation, a luminance cap for dark glass, refraction that scales with the shape, no chromatic aberration). The tuner then fitted the values the filter does not expose directly.
-
-| Engine | Backend | Mean SSIM | Mean ΔE2000 | Glass pixels under ΔE 2 |
+| Engine | Renderer | Mean SSIM | Mean ΔE2000 | Pixels under ΔE 2 |
 | --- | --- | --- | --- | --- |
-| Chromium | WebGPU | 0.941 | 2.10 | 70.5 % |
-| Chromium | WebGL2 | 0.941 | 2.10 | 70.5 % |
-| Firefox | WebGL2 | 0.941 | 2.10 | 70.5 % |
-| Safari (WebKit) | WebGPU | 0.941 | 2.10 | 70.5 % |
+| Chromium | WebGPU | 0.988 | 0.57 | 95.0 % |
+| Chromium | WebGL2 | 0.988 | 0.57 | 95.0 % |
+| Firefox | WebGL2 | 0.988 | 0.57 | 95.0 % |
+| Safari (WebKit) | WebGPU | 0.988 | 0.57 | 95.0 % |
+| Chromium | CSS tier | 0.954 | 1.47 | 82.5 % |
+| Chromium | CSS tier, SVG filter off | 0.909 | 3.16 | 68.4 % |
 
-Measured on 2026-11-25 over all 41 scenes, inside the glass plus a 24 px halo. Before tuning, the same scenes scored SSIM 0.741 and ΔE 6.67. So it is close, not identical: plain glass scores 0.90 to 0.97 per scene, and the weakest cases are dark cards over high-contrast stripes and tinted glass.
+Measured on 2026-12-17 against macOS 27.2.1. A ΔE2000 around 1 is the smallest colour difference most people can see side by side. The worst GPU scene averages 1.06 (a light card over high-contrast stripes) and the best 0.12.
+
+<img src="docs/media/compare.webp" alt="Four scenes, each rendered by SwiftUI and by glassform side by side" width="100%">
+
+The first version reported SSIM 0.941. Its reference captures came from an inactive window, where macOS draws glass greyer, blurrier and without a rim light, so it matched the wrong look. Scored against the new captures it gets SSIM 0.842 and ΔE 6.86.
 
 <details>
 <summary>Where it still differs</summary>
 
-- Native blur behaves like a much wider kernel than Core Animation's "radius 5" suggests. The fitted blur matches it on average, but the falloff shape is not identical.
-- macOS tints empty glass only faintly. glassform's tint is fitted to that (strength 0.08 at full alpha), but native tint is a backdrop-aware colour matrix, not a mix, so hues shift differently.
-- Native glass also adapts to window focus and content in ways a static capture does not show.
-- Scores come from macOS captures. iOS and future OS versions may look different.
-
-The WebGL2 and WebGPU backends match each other: on the same scene in Chromium they score SSIM 0.99999999, and a browser test checks this on every run with a WebGPU adapter.
+- Edges are the weakest part: thin lines of pixels along the rim and around the corners differ, most visibly on clear glass over hard stripes.
+- Safari and Firefox do not render SVG filters on a backdrop, so the CSS tier has no lens there.
+- macOS greys glass out when its window loses focus. glassform always draws the active look.
+- The recipe comes from macOS captures. iOS and future OS versions may look different.
 
 </details>
 
@@ -128,18 +129,19 @@ The WebGL2 and WebGPU backends match each other: on the same scene in Chromium t
 
 | What | Where | Result |
 | --- | --- | --- |
-| Unit tests (layout, core, css, react) | Node, vitest | 101 pass |
+| Unit tests (layout, core, css, react) | Node, vitest | 145 pass |
+| Lens size rules against the filter values macOS reports, 40 scenes | Node, vitest | pass |
 | Backend selection, forced WebGL2, refraction, content modes, clicks on glass content | Chromium, Chromium with WebGPU, Firefox, WebKit (Playwright 1.65) | pass |
 | Three.js WebGLRenderer path, CSS tier | same four | pass |
 | WebGL2 vs WebGPU parity | Chromium with WebGPU | pass |
-| Fidelity against native SwiftUI glass, 41 scenes | all four, vs macOS 27.2.1 captures | SSIM 0.941, ΔE 2.10 |
+| Fidelity against native SwiftUI glass, 41 scenes | all four, vs macOS 27.2.1 captures | SSIM 0.988, ΔE 0.57 |
 | Site pages load without console errors | Chromium with WebGPU, Firefox, WebKit | pass |
 
 ## Not tested
 
 | What | Why |
 | --- | --- |
-| Real Safari and Firefox `backdrop-filter` rendering | Playwright's WebKit and Firefox screenshots leave it out; the CSS tier is checked by computed style there |
+| Real Safari and Firefox `backdrop-filter` rendering | Playwright's WebKit and Firefox screenshots leave it out; the CSS tier is checked by computed style there, and scored in Chromium with the SVG filter off |
 | iOS and Android browsers | no devices in the test setup |
 | Windows and Linux GPUs | tests ran on an Apple M4 Mac |
 | WebGPU and Firefox WebGL2 in CI | GitHub's runners have no GPU, so CI skips those tests (with a stated reason); they run locally |
@@ -147,7 +149,11 @@ The WebGL2 and WebGPU backends match each other: on the same scene in Chromium t
 <details>
 <summary>How it works</summary>
 
-The scene graph and layout come from liquid-dom. For each glass container the renderer draws a displacement field from a fused signed distance field of its shapes, blurs the backdrop at an adaptive resolution, then shades the glass: refraction through a convex bezel, optional dispersion, a face colour matrix, tint, a rim light facing the light direction and its opposite, a key light inside the bezel, and a drop shadow.
+The scene graph and layout come from liquid-dom. Shapes in a container share one signed distance field, so they can melt together.
+
+Glass made with a material uses the recipe in `packages/core/src/native-glass.ts`. The lens shifts the backdrop by `amount * (1 - sqrt(1 - u²))`, where `u` runs from 1 at the edge to 0 at the lens depth, and both grow with the shape's short side. Regular glass then blends the sharp image with a wide blur that only lightens (light mode) or darkens (dark mode), takes up some of the colour around it on large shapes, and maps the result through a face curve. A rim light from above and below, a thin dark outline and a shadow that grows with the shape finish it. The numbers come from Core Animation's `glassBackground` filter and from captures of test charts; [`docs/PROGRESS.md`](docs/PROGRESS.md) lists them.
+
+Containers without a material keep liquid-dom's hand-tunable lens: bezel profiles, index of refraction, a movable light and dispersion.
 
 The WGSL passes in `packages/core/src/shaders.ts` have GLSL twins in `shaders-glsl.ts`. Storage buffers become RGBA32F data textures, uniform structs become vec4 arrays, and the CPU packing in `shape-packing.ts` feeds both.
 
@@ -163,7 +169,7 @@ Html nodes get their pixels in one of four ways: live DOM through HTML-in-Canvas
 | `packages/*` | the six libraries |
 | `apps/site` | the site: showcase, playground, CSS tier, 3D, fidelity, docs |
 | `demo/*` | smaller examples from liquid-dom (minimal, blending, Three.js) |
-| `fidelity/` | native reference app, scenes, scorer, tuner |
+| `fidelity/` | native reference app, scenes, scorer |
 | `e2e/` | Playwright tests and test pages |
 | `scripts/` | generated artwork and README media |
 

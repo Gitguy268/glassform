@@ -22,7 +22,6 @@ const BUTTON_PRESS_SCALE = 0.94
 const CONTROL_TRANSITION = spring({ stiffness: 150, damping: 16 })
 const CONTROL_FADE_TRANSITION = spring({ stiffness: 260, damping: 35 })
 const BUTTON_SCALE_TRANSITION = spring({ stiffness: 700, damping: 38 })
-const CONTROL_VISIBLE_IOR = 1.5
 
 export default function VideoControlsDemo() {
   const videoRef = useRef<FakeVideoHandle | null>(null)
@@ -121,17 +120,9 @@ export default function VideoControlsDemo() {
             <GlassContainer
               blendSupportGating={false}
               opacity={controlsVisible ? 1 : 0}
-              ior={controlsVisible ? CONTROL_VISIBLE_IOR : 1}
-              blur={4}
+              material={{ variant: 'clear' }}
               spacing={24}
-              bezelWidth={30}
-              tint={{ r: 0, g: 0, b: 0, a: 0.25 }}
-              shadowColor={{ r: 0, g: 0, b: 0, a: 0.22 }}
-              shadowOffsetY={8}
-              shadowBlur={22}
-              specularOpacity={0.54}
-              transition={{ opacity: CONTROL_FADE_TRANSITION, ior: CONTROL_FADE_TRANSITION }}
-              thickness={30}
+              transition={{ opacity: CONTROL_FADE_TRANSITION }}
             >
               <ZStack alignment="center">
                 <ControlButton

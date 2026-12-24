@@ -1,8 +1,6 @@
-import { resolveCornerSmoothingExponent } from '../corner-smoothing'
+import { CORNER_EXPONENT_GAIN, CORNER_EXTENT_GAIN, resolveCorner } from '../corner-smoothing'
 import { invertMatrix, multiplyMatrices, transformPoint, type Matrix2D } from '../matrix'
 import { flattenContainerGlasses, type Container, type Glass } from '../scene'
-
-const SDF_EPSILON = 0.0001
 
 /** Flattened container with the world transform used for hit testing. */
 export type FlattenedContainer = {
@@ -40,16 +38,8 @@ export type PointerState = {
   lastSnapshot: PointerSnapshot | null
 }
 
-function clamp(value: number, min: number, max: number) {
-  return Math.min(Math.max(value, min), max)
-}
-
-function superellipseLength(x: number, y: number, exponent: number) {
-  return (Math.abs(x) ** exponent + Math.abs(y) ** exponent) ** (1 / exponent)
-}
-
-// Mirrors the WGSL shape SDF in ../shaders.ts for pointer hit testing.
-function sdSmoothRoundRect(
+// Mirrors the shape outline in ../shaders.ts for pointer hit testing.
+function insideSmoothRoundRect(
   localX: number,
   localY: number,
   halfWidth: number,
@@ -57,18 +47,11 @@ function sdSmoothRoundRect(
   radius: number,
   cornerSmoothing: number,
 ) {
-  const cornerLimit = Math.min(halfWidth, halfHeight)
-  const clampedRadius = Math.min(Math.max(radius, 0), cornerLimit)
-  const qx = Math.abs(localX) - halfWidth + clampedRadius
-  const qy = Math.abs(localY) - halfHeight + clampedRadius
-  const maxSmoothingThatFits = radius > SDF_EPSILON
-    ? Math.max(cornerLimit / Math.max(radius, SDF_EPSILON) - 1, 0)
-    : 0
-  const effectiveSmoothing = Math.min(clamp(cornerSmoothing, 0, 1), maxSmoothingThatFits)
-  const exponent = resolveCornerSmoothingExponent(effectiveSmoothing)
-  const cornerDistance = superellipseLength(Math.max(qx, 0), Math.max(qy, 0), exponent)
-
-  return cornerDistance + Math.min(Math.max(qx, qy), 0) - clampedRadius
+  const corner = resolveCorner(halfWidth, halfHeight, radius, cornerSmoothing)
+  const term = (local: number, half: number, smoothing: number) =>
+    Math.max((Math.abs(local) - half) / (corner.radius * (1 + CORNER_EXTENT_GAIN * smoothing)) + 1, 0) **
+    (2 + CORNER_EXPONENT_GAIN * smoothing)
+  return term(localX, halfWidth, corner.smoothingX) + term(localY, halfHeight, corner.smoothingY) <= 1
 }
 
 /** Converts a 2D matrix into the CSS matrix() transform syntax. */
@@ -135,14 +118,14 @@ export function measureGlassInteractionEntry(entry: GlassInteractionEntry, canva
     localX: localPoint.x,
     localY: localPoint.y,
     inside:
-      sdSmoothRoundRect(
+      insideSmoothRoundRect(
         centeredX,
         centeredY,
         entry.halfWidth,
         entry.halfHeight,
         entry.cornerRadius,
         entry.cornerSmoothing,
-      ) <= 0,
+      ),
   }
 }
 

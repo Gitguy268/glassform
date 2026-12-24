@@ -18,19 +18,31 @@ test('CSS tier applies the material and refracts only where the engine renders i
   await page.goto('/e2e/pages/css.html')
   await page.waitForFunction(() => (window as unknown as { __frames?: number }).__frames)
   const state = await page.evaluate(async () => {
-    const { resolveMaterial } = await import('@glassform/core')
+    const { nativeFace, resolveMaterial } = await import('@glassform/core')
     const material = resolveMaterial({ variant: 'regular', appearance: 'light' })
-    const layer = document.querySelector('#pill [data-glassform-layer="backdrop"]')!
-    const style = getComputedStyle(layer)
+    const filterOf = (name: string) => {
+      const style = getComputedStyle(document.querySelector(`#pill [data-glassform-layer="${name}"]`)!)
+      return style.backdropFilter || (style as unknown as { webkitBackdropFilter: string }).webkitBackdropFilter
+    }
+    const face = nativeFace('regular-light', 68, material)
     return {
-      filter: style.backdropFilter || (style as unknown as { webkitBackdropFilter: string }).webkitBackdropFilter,
-      blur: material.blur,
-      saturation: material.saturation,
+      backdrop: filterOf('backdrop'),
+      tint: filterOf('tint'),
+      blur: material.blur * 0.45,
+      saturation: face.chroma(0.4) / (face.white - face.black),
+      steps: [...document.querySelectorAll('filter')].map((filter) => filter.childElementCount),
       refracting: (document.querySelector('#pill') as unknown as { refracting: boolean }).refracting,
     }
   })
-  // The CSS tier uses the same (tuned) material presets as the GPU renderer.
-  expect(state.filter).toContain(`blur(${Number(state.blur.toFixed(2))}px)`)
-  expect(state.filter).toContain(`saturate(${Number(state.saturation.toFixed(3))})`)
-  expect(state.refracting).toBe(info.project.name.startsWith('chromium'))
+  // The CSS tier uses the same native recipe as the GPU renderer: in one SVG
+  // filter where backdrop-filter renders those, in stacked CSS filters elsewhere.
+  if (info.project.name.startsWith('chromium')) {
+    expect(state.refracting).toBe(true)
+    expect(state.backdrop).toContain('url(')
+    expect(Math.min(...state.steps)).toBeGreaterThan(8)
+  } else {
+    expect(state.refracting).toBe(false)
+    expect(state.backdrop).toContain(`blur(${Number(state.blur.toFixed(2))}px)`)
+    expect(state.tint).toContain(`saturate(${Number(state.saturation.toFixed(3))})`)
+  }
 })
