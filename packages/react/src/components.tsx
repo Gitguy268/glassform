@@ -230,6 +230,7 @@ export function GlassContainer({
   keyLightColorBias,
   faceMaxLuma,
   adaptiveBezel,
+  optics,
   material,
   transition,
 }: GlassContainerProps) {
@@ -276,6 +277,7 @@ export function GlassContainer({
     keyLightColorBias,
     faceMaxLuma,
     adaptiveBezel,
+    optics,
   }, base)))
   useExposeRef(ref, node)
   useAttachNode(node)
@@ -321,6 +323,7 @@ export function GlassContainer({
     keyLightColorBias,
     faceMaxLuma,
     adaptiveBezel,
+    optics,
   }, base), transition, { assignUndefined: false })
 
   return renderNodeChildren(useNodeParent(node), children)

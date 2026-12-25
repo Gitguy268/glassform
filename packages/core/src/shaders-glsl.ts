@@ -15,10 +15,7 @@ import {
   HtmlCompositeParamsLayout,
   ShapeDataLayout,
 } from './renderer/shader-layouts'
-import {
-  CIRCULAR_CORNER_EXPONENT,
-  CORNER_SMOOTHING_EXPONENT_DELTA,
-} from './corner-smoothing'
+import { CORNER_EXPONENT_GAIN, CORNER_EXTENT_GAIN, CORNER_REACH_GAIN } from './corner-smoothing'
 
 const HEADER = /* glsl */ `#version 300 es
 precision highp float;
@@ -111,20 +108,21 @@ uniform highp sampler2D u_submersionCells;
 Globals globals;
 
 const float SDF_EPSILON = 0.0001;
-const float SDF_GRADIENT_STEP_PX = 1.0;
+const float CORNER_REACH_GAIN = ${CORNER_REACH_GAIN};
+const float CORNER_EXTENT_GAIN = ${CORNER_EXTENT_GAIN};
+const float CORNER_EXPONENT_GAIN = ${CORNER_EXPONENT_GAIN};
 const float SDF_NORMAL_ANGLE_INV_PI = 0.3183098861837907;
 const float SDF_SMOOTH_UNION_DEPTH = 0.25;
 const int SDF_BLEND_SUPPORT_KERNEL_RADIUS = 2;
 const float DEBUG_DISPLACEMENT_ENCODE_SCALE = 0.01;
 const float SPECULAR_DISTANCE_SCALE_FLOOR = 0.25;
 const float SPECULAR_EDGE_FEATHER_PX = 1.0;
-const float CIRCULAR_CORNER_EXPONENT = ${CIRCULAR_CORNER_EXPONENT.toFixed(8)};
-const float CORNER_SMOOTHING_EXPONENT_DELTA = ${CORNER_SMOOTHING_EXPONENT_DELTA.toFixed(8)};
 
 struct SdfSample {
   float distance;
   vec2 gradient;
   float submergedArea;
+  vec4 optics;
 };
 
 struct SmoothUnionResult {
@@ -160,40 +158,63 @@ vec2 shapeLocalPos(ShapeData shape, vec2 pos) {
   );
 }
 
-float superellipseLength(vec2 v, float exponent) {
-  vec2 a = abs(v);
-  return pow(pow(a.x, exponent) + pow(a.y, exponent), 1.0 / exponent);
+// Signed distance estimate to the corner |x/ex|^px + |y/ey|^py = 1 (exact for arcs) and its normal.
+vec3 cornerSample(vec2 q, vec2 extent, vec2 exponent) {
+  vec2 a = max(q, vec2(0.0)) / extent;
+  float mean = 0.5 * (exponent.x + exponent.y);
+  float sum = max(pow(a.x, exponent.x) + pow(a.y, exponent.y), 0.000001);
+  float f = pow(sum, 1.0 / mean);
+  vec2 slope = f / (mean * sum) * exponent * pow(a, exponent - vec2(1.0)) / extent;
+  float steepness = max(length(slope), 0.000001);
+  return vec3((f - 1.0) / steepness, slope / steepness);
 }
 
-float sdSmoothRoundRect(vec2 localPos, vec2 halfSize, float radius, float cornerSmoothing) {
-  float cornerLimit = min(halfSize.x, halfSize.y);
-  float clampedRadius = min(max(radius, 0.0), cornerLimit);
-  vec2 q = abs(localPos) - halfSize + vec2(clampedRadius);
-  float maxSmoothingThatFits = radius > SDF_EPSILON
-    ? max(cornerLimit / max(radius, SDF_EPSILON) - 1.0, 0.0)
-    : 0.0;
-  float effectiveSmoothing = min(clamp(cornerSmoothing, 0.0, 1.0), maxSmoothingThatFits);
-  float exponent = CIRCULAR_CORNER_EXPONENT + effectiveSmoothing * CORNER_SMOOTHING_EXPONENT_DELTA;
-  float cornerDistance = superellipseLength(max(q, vec2(0.0)), exponent);
-  return cornerDistance + min(max(q.x, q.y), 0.0) - clampedRadius;
+float sdSmoothRoundRect(vec2 edge, float radius, vec2 smoothing) {
+  vec2 extent = radius * (vec2(1.0) + CORNER_EXTENT_GAIN * smoothing);
+  vec2 q = edge + extent;
+  if (min(q.x, q.y) <= 0.0) {
+    return max(edge.x, edge.y);
+  }
+  vec2 exponent = vec2(2.0) + CORNER_EXPONENT_GAIN * smoothing;
+  vec3 estimate = cornerSample(q, extent, exponent);
+  if (max(smoothing.x, smoothing.y) <= 0.0) {
+    return estimate.x;
+  }
+  vec2 foot = q;
+  for (int i = 0; i < 2; i++) {
+    foot = foot - estimate.x * estimate.yz;
+    estimate = cornerSample(foot, extent, exponent);
+  }
+  foot = foot - estimate.x * estimate.yz;
+  vec2 a = q / extent;
+  return (pow(a.x, exponent.x) + pow(a.y, exponent.y) > 1.0 ? 1.0 : -1.0) * distance(q, foot);
 }
 
-float shapeDistanceFromLocal(ShapeData shape, vec2 localPos) {
+vec2 roundRectNormal(vec2 centered, vec2 halfSize, float radius, vec2 smoothing, float fan) {
+  vec2 side = vec2(centered.x >= 0.0 ? 1.0 : -1.0, centered.y >= 0.0 ? 1.0 : -1.0);
+  float reach = radius * (1.0 + CORNER_REACH_GAIN * min(smoothing.x, smoothing.y));
+  vec2 q = abs(centered) - halfSize + vec2(reach);
+  vec2 corner = side * normalize(max(q, vec2(SDF_EPSILON)));
+  vec2 straight = q.x >= q.y ? vec2(side.x, 0.0) : vec2(0.0, side.y);
+  return mix(min(q.x, q.y) <= 0.0 ? straight : corner, centered / halfSize, fan);
+}
+
+// Distance (x) and normal (yz) of one shape in device pixels.
+vec3 shapeField(ShapeData shape, vec2 localPos) {
   vec2 halfSize = shape.geometry.xy;
-  float localDistance = sdSmoothRoundRect(localPos - halfSize, halfSize, shape.inverse1.w, shape.geometry.z);
-  return localDistance * shape.inverse0.w;
+  vec2 edge = abs(localPos - halfSize) - halfSize;
+  vec2 normal = roundRectNormal(localPos - halfSize, halfSize, shape.inverse1.w, shape.geometry.zw, shape.contentRange.z);
+  return vec3(
+    sdSmoothRoundRect(edge, shape.inverse1.w, shape.geometry.zw) * shape.inverse0.w,
+    normalizeSdfGradient(vec2(
+      dot(vec2(shape.inverse0.x, shape.inverse1.x), normal),
+      dot(vec2(shape.inverse0.y, shape.inverse1.y), normal)
+    ))
+  );
 }
 
 float shapeDistance(ShapeData shape, vec2 pos) {
-  return shapeDistanceFromLocal(shape, shapeLocalPos(shape, pos));
-}
-
-vec2 shapeGradient(ShapeData shape, vec2 pos) {
-  float eps = SDF_GRADIENT_STEP_PX;
-  return normalizeSdfGradient(vec2(
-    shapeDistance(shape, pos + vec2(eps, 0.0)) - shapeDistance(shape, pos - vec2(eps, 0.0)),
-    shapeDistance(shape, pos + vec2(0.0, eps)) - shapeDistance(shape, pos - vec2(0.0, eps))
-  ));
+  return shapeField(shape, shapeLocalPos(shape, pos)).x;
 }
 
 float submersionGridValue(ShapeData shape, int x, int y, int columns, int rows) {
@@ -253,11 +274,8 @@ float shapeSubmergedArea(ShapeData shape, vec2 localPos) {
 
 SdfSample shapeSdfSample(ShapeData shape, vec2 pos) {
   vec2 localPos = shapeLocalPos(shape, pos);
-  return SdfSample(
-    shapeDistanceFromLocal(shape, localPos),
-    shapeGradient(shape, pos),
-    shapeSubmergedArea(shape, localPos)
-  );
+  vec3 field = shapeField(shape, localPos);
+  return SdfSample(field.x, field.yz, shapeSubmergedArea(shape, localPos), shape.optics);
 }
 
 float normalGateForSamples(SdfSample left, SdfSample right) {
@@ -338,12 +356,13 @@ SdfSample smoothUnion(SdfSample left, SdfSample right, float smoothing, float no
   return SdfSample(
     unionResult.distance,
     normalizeSdfGradient(left.gradient * unionResult.leftWeight + right.gradient * unionResult.rightWeight),
-    submergedArea
+    submergedArea,
+    left.optics * unionResult.leftWeight + right.optics * unionResult.rightWeight
   );
 }
 
 SdfSample sceneSdfSample(vec2 pos, int shapeCount, float smoothing) {
-  SdfSample result = SdfSample(1e5, vec2(0.0, -1.0), 0.0);
+  SdfSample result = SdfSample(1e5, vec2(0.0, -1.0), 0.0, vec4(0.0));
   bool found = false;
   for (int i = 0; i < shapeCount; i++) {
     SdfSample nextSample = shapeSdfSample(fetchShapeData(i), pos);
@@ -429,10 +448,11 @@ void main() {
   int shapeCount = int(globals.shape.z);
   vec2 fragCoord = v_uv * globals.canvas.xy;
   vec2 shadowCoord = fragCoord - globals.shadow.xy;
-  float distance = sceneSdfSample(shadowCoord, shapeCount, globals.shape.x).distance - globals.shadow.z;
+  SdfSample field = sceneSdfSample(shadowCoord, shapeCount, globals.shape.x);
+  float distance = field.distance - globals.shadow.z;
   float pixelWidth = max(fwidth(distance), 0.75);
   float alpha = 1.0 - smoothstep(0.0, pixelWidth, distance);
-  fragColor = vec4(0.0, 0.0, 0.0, alpha);
+  fragColor = vec4(0.0, 0.0, 0.0, alpha * (globals.opticsShadow.x + globals.opticsShadow.y * field.optics.z));
 }
 `
 
@@ -459,6 +479,7 @@ uniform sampler2D backgroundTextureSharp;
 uniform sampler2D backgroundTextureBlurred;
 uniform sampler2D glassContentTexture;
 uniform sampler2D displacementFieldTexture;
+uniform sampler2D shadowMaskTexture;
 ${ContentDataLayout.glslStruct('ContentData')}
 ${ContentDataLayout.glslFetch('ContentData', 'u_contentEntries')}
 
@@ -530,10 +551,151 @@ vec2 refractedDisplacement(vec3 surfaceNormal, float ior, float height, float fi
   return fillMask <= 0.0 ? vec2(0.0) : ray.xy / max(-ray.z, 0.0001) * height * globals.glass.y;
 }
 
+// HTML rendered into glass children is sampled from its own sharp atlas,
+// refracted on its own, and layered over the glass.
+vec3 applyGlassContent(vec3 interior, vec2 fragCoord, int shapeCount, float pixelWidth, vec2 offsetRed, vec2 offsetGreen, vec2 offsetBlue) {
+  vec3 color = interior;
+  for (int i = 0; i < shapeCount; i++) {
+    ShapeData shape = fetchShapeData(i);
+    int contentStart = int(shape.contentRange.x);
+    int contentCount = int(shape.contentRange.y);
+    if (contentCount == 0) {
+      continue;
+    }
+    float contentBand = max(globals.shape.x, pixelWidth);
+    float contentMask = 1.0 - smoothstep(contentBand, contentBand + pixelWidth, shapeDistance(shape, fragCoord));
+    vec2 glassLocalRed = shapeLocalPos(shape, fragCoord + offsetRed);
+    vec2 glassLocalGreen = shapeLocalPos(shape, fragCoord + offsetGreen);
+    vec2 glassLocalBlue = shapeLocalPos(shape, fragCoord + offsetBlue);
+
+    for (int contentOffset = 0; contentOffset < contentCount; contentOffset++) {
+      vec4 contentLayer = sampleGlassContentEntry(
+        fetchContentData(contentStart + contentOffset),
+        glassLocalRed,
+        glassLocalGreen,
+        glassLocalBlue,
+        contentMask
+      );
+      color = mix(color, contentLayer.rgb, contentLayer.a);
+    }
+  }
+  return color;
+}
+
+const vec3 LUMA = vec3(0.2126, 0.7152, 0.0722);
+const float HALF_PI = 1.5707963267948966;
+
+// Refracted backdrop of native glass: a nearly sharp layer (a 0.3 pt blur, taken
+// as four bilinear taps) mixed with a softer one that large shapes lean on.
+vec3 nativeBackdrop(vec2 uv, vec2 offsetPx, float bodyMix) {
+  vec2 texel = vec2(1.0) / globals.canvas.xy;
+  vec2 center = uv + offsetPx * texel;
+  vec2 spread = 0.25 * globals.optics.y * texel;
+  vec3 sharp = 0.25 * (
+    sampleBackgroundSharp(center + spread * vec2(-1.0, -1.0)) +
+    sampleBackgroundSharp(center + spread * vec2(1.0, -1.0)) +
+    sampleBackgroundSharp(center + spread * vec2(-1.0, 1.0)) +
+    sampleBackgroundSharp(center + spread * vec2(1.0, 1.0))
+  );
+  return mix(sharp, textureLod(displacementFieldTexture, center, 0.0).rgb, bodyMix);
+}
+
+// Very wide backdrop average (a 55 pt Gaussian): two rings of six taps in the
+// wide blur, which is smooth enough to be sampled that sparsely.
+vec3 nativeSpill(vec2 uv) {
+  vec2 scale = 55.0 * globals.optics.y / globals.canvas.xy;
+  vec3 sum = vec3(0.0);
+  for (int i = 0; i < 12; i++) {
+    float turn = float(i) * HALF_PI / 3.0;
+    float radius = i % 2 == 0 ? 0.75 : 1.77;
+    sum += sampleBackgroundBlurred(uv + radius * vec2(cos(turn), sin(turn)) * scale);
+  }
+  return sum / 12.0;
+}
+
+// The glass macOS draws, with constants measured from it (see native-glass.ts).
+// Distances are in points. Order: lens, face colour, tint, rim light, outline.
+vec4 nativeGlass(vec2 uv, vec2 fragCoord, int shapeCount) {
+  vec3 scene = sampleBackgroundSharp(uv);
+  float opacity = clamp(globals.container.x, 0.0, 1.0);
+  float pxPerPt = globals.optics.y;
+  SdfSample field = sceneSdfSample(fragCoord, shapeCount, globals.shape.x);
+  float depth = -field.distance / pxPerPt;
+  float shadow = textureLod(shadowMaskTexture, uv, 0.0).a * globals.shadowColor.a;
+  vec3 surroundings = mix(scene, globals.shadowColor.rgb, clamp(shadow, 0.0, 1.0));
+  if (depth < -2.0) {
+    return vec4(mix(scene, surroundings, opacity), 1.0);
+  }
+
+  // Lens: the rim of a sphere, strongest at the edge and flat past its height.
+  float u = clamp(1.0 - depth / max(field.optics.y, SDF_EPSILON), 0.0, 1.0);
+  float bend = 1.0 - sqrt(max(1.0 - u * u, 0.0));
+  vec2 offsetPx = -field.gradient * field.optics.x * bend;
+  float coverage = clamp(depth * pxPerPt + 0.5, 0.0, 1.0);
+  if (globals.debug.x > 0.5) {
+    vec3 debugColor = vec3(offsetPx * DEBUG_DISPLACEMENT_ENCODE_SCALE + vec2(0.5), 0.0);
+    return vec4(mix(scene, debugColor, coverage * opacity), 1.0);
+  }
+  float growth = field.optics.z;
+  float bodyMix = globals.optics.w + growth;
+  vec3 backdrop = nativeBackdrop(uv, offsetPx, bodyMix);
+  float dispersion = max(globals.glass.w, 0.0);
+  if (dispersion > 0.0) {
+    backdrop.x = nativeBackdrop(uv, offsetPx * (1.0 + dispersion), bodyMix).x;
+    backdrop.z = nativeBackdrop(uv, offsetPx * (1.0 - dispersion), bodyMix).z;
+  }
+  if (globals.optics.z != 0.0) {
+    // Regular glass: lighten or darken by a wide blur that is not refracted.
+    vec3 wide = sampleBackgroundBlurred(uv);
+    vec3 extended = globals.optics.z > 0.0 ? max(backdrop, wide) : min(backdrop, wide);
+    backdrop = mix(mix(backdrop, extended, 0.9), wide, 0.5);
+    if (growth > 0.0) {
+      backdrop = mix(backdrop, nativeSpill(uv), growth * globals.opticsRim.w);
+    }
+  }
+
+  float luma = max(dot(backdrop, LUMA), 0.0);
+  float keep = 1.0 - field.optics.w * pow(luma, 1.15);
+  float level = (globals.face.z + luma * (globals.face.y - globals.face.z)) * keep;
+  level = mix(level, 1.0, globals.opticsFace.x);
+  vec4 lift = globals.opticsLift;
+  level = level + growth * (lift.x + (lift.y + lift.z * level) * level);
+  vec3 face = vec3(level) + (backdrop - vec3(luma)) * globals.opticsFace.y * keep * (1.0 + growth * lift.w);
+  if (globals.opticsFace.z > 0.0) {
+    float ring = sceneSdfSample(fragCoord - vec2(0.0, 8.0 * pxPerPt), shapeCount, globals.shape.x).distance / pxPerPt;
+    face = face * (1.0 - globals.opticsFace.z * exp(-ring * ring / 72.0));
+  }
+  vec3 tintBase = mix(vec3(dot(face, LUMA)), face, globals.tintSlope.w);
+  face = mix(face, tintBase * globals.tintSlope.xyz + globals.tintOffset.xyz, globals.tint.a);
+  face = clamp(face, vec3(0.0), vec3(1.0));
+
+  // Rim light from above and below: a bright line on the edge and a glow inside it.
+  float angle = acos(clamp(abs(field.gradient.y), 0.0, 1.0)) / HALF_PI;
+  float line = 1.1 * clamp((0.75 - depth) * pxPerPt + 0.5, 0.0, 1.0) * pow(1.0 - angle, 1.1);
+  float lobe = cos(min(angle * 1.4516, 1.0) * HALF_PI);
+  float glow = max(globals.keyLight.w * exp(-max(depth, 0.0) / 2.4) - 0.017, 0.0) * lobe * lobe;
+  vec3 lit = face * globals.opticsRim.x + vec3(dot(face, LUMA) * globals.opticsRim.y + globals.opticsRim.z);
+  vec3 interior = mix(face, lit, line * globals.specular.w + glow);
+
+  vec2 contentOffset = -field.gradient * globals.content.y * bend;
+  interior = applyGlassContent(interior, fragCoord, shapeCount, 1.0, contentOffset, contentOffset, contentOffset);
+
+  // Dark hairline just outside the edge, where the rim light is weakest.
+  float side = sin(min(angle * 1.2, 1.0) * HALF_PI);
+  float hairline = clamp((depth + 0.5) * pxPerPt + 0.5, 0.0, 1.0) *
+    mix(side * side, 1.0, globals.opticsFace.w) * clamp(globals.specular.w, 0.0, 1.0);
+  surroundings = mix(surroundings, max(min(surroundings, face) - vec3(0.25), vec3(0.0)), hairline);
+  return vec4(mix(scene, mix(surroundings, clamp(interior, vec3(0.0), vec3(1.0)), coverage), opacity), 1.0);
+}
+
 void main() {
   globals = loadGlobals();
   int shapeCount = int(globals.shape.z);
   vec2 fragCoord = v_uv * globals.canvas.xy;
+  if (globals.optics.x > 0.5) {
+    fragColor = nativeGlass(v_uv, fragCoord, shapeCount);
+    return;
+  }
   vec3 background = sampleBackgroundSharp(v_uv);
   float containerOpacity = clamp(globals.container.x, 0.0, 1.0);
 
@@ -597,28 +759,15 @@ void main() {
   float reflectionBlend = reflectionPresence * refractionAcceptance;
   vec3 edgeSpecularColor = mix(refractedColor, reflectedColor, reflectionBlend);
 
-  vec3 glassInterior = glass;
-  for (int i = 0; i < shapeCount; i++) {
-    ShapeData shape = fetchShapeData(i);
-    int contentStart = int(shape.contentRange.x);
-    int contentCount = int(shape.contentRange.y);
-    float shapeDistanceAtFrag = shapeDistance(shape, fragCoord);
-    float contentBand = max(globals.shape.x, pixelWidth);
-    float contentMask = 1.0 - smoothstep(contentBand, contentBand + pixelWidth, shapeDistanceAtFrag);
-    vec2 glassLocalRed = shapeLocalPos(shape, fragCoord + contentDisplacementPxRed);
-    vec2 glassLocalGreen = shapeLocalPos(shape, fragCoord + contentDisplacementPxGreen);
-    vec2 glassLocalBlue = shapeLocalPos(shape, fragCoord + contentDisplacementPxBlue);
-    for (int contentOffset = 0; contentOffset < contentCount; contentOffset++) {
-      vec4 contentLayer = sampleGlassContentEntry(
-        fetchContentData(contentStart + contentOffset),
-        glassLocalRed,
-        glassLocalGreen,
-        glassLocalBlue,
-        contentMask
-      );
-      glassInterior = mix(glassInterior, contentLayer.rgb, contentLayer.a);
-    }
-  }
+  vec3 glassInterior = applyGlassContent(
+    glass,
+    fragCoord,
+    shapeCount,
+    pixelWidth,
+    contentDisplacementPxRed,
+    contentDisplacementPxGreen,
+    contentDisplacementPxBlue
+  );
 
   float primaryBandProgress = clamp(specularInwardDistancePx / max(rimWidthPx, SPECULAR_EDGE_FEATHER_PX), 0.0, 1.0);
   float oppositeBandProgress = primaryBandProgress;

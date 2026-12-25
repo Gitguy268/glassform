@@ -29,7 +29,9 @@ export {
   setMaterialPresets,
 } from './materials'
 export type { GlassAppearance, GlassMaterial, GlassVariant, MaterialParameters } from './materials'
-export { GENERATED_PRESETS_INFO } from './presets.generated'
+export { NATIVE_RECIPES, nativeFace, nativeShapeOptics, nativeTintMatrix } from './native-glass'
+export type { GlassOptics } from './native-glass'
+export { CORNER_EXPONENT_GAIN, CORNER_EXTENT_GAIN, CORNER_REACH_GAIN, resolveCorner } from './corner-smoothing'
 export type { HtmlContentMode } from './renderer/pixel-sources'
 export const sdfUtils = sdfUtilsValues
 export namespace sdfUtils {

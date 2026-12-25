@@ -25,9 +25,12 @@ import {
   globalsValues,
   htmlCompositeValues,
   packContainerShapes,
+  resolveBodyBlur,
+  resolveShadowBlur,
   shapeDataValues,
   submersionCellValues,
   type HtmlCompositeSource,
+  type PackedShapeCpuData,
 } from '../shape-packing'
 import { GlBlurPrograms } from './blur'
 import {
@@ -283,9 +286,15 @@ export class WebGl2GlassCore {
     return container.opacity > 0 && container.shadowColor.a > 0 && Boolean(this.targets)
   }
 
-  private renderShadow(source: GlTarget, target: GlTarget, container: Container) {
+  /** Softer backdrop layer of native glass; small shapes and clear glass reuse the backdrop blur. */
+  private renderNativeBody(source: GlTarget, blurred: WebGLTexture, container: Container, shapes: PackedShapeCpuData[]) {
+    const radiusPx = resolveBodyBlur(container, shapes) * this.currentDpr
+    return radiusPx > 0 ? this.blur.render(source.texture, radiusPx, this.targets!.displacementBlur) : blurred
+  }
+
+  private renderShadowMask(container: Container, shapes: PackedShapeCpuData[]) {
     if (!this.shouldRenderShadow(container)) {
-      return false
+      return null
     }
     const targets = this.targets!
     const raw = targets.shadowBlur.levels[0].ping
@@ -294,16 +303,24 @@ export class WebGl2GlassCore {
       vec4Arrays: { u_globals: this.globals },
       clear: TRANSPARENT,
     })
-    const blurredMask = this.blur.render(raw.texture, container.shadowBlur * this.currentDpr, targets.shadowBlur)
+    return this.blur.render(raw.texture, resolveShadowBlur(container, shapes) * this.currentDpr, targets.shadowBlur)
+  }
+
+  private compositeShadow(source: GlTarget, target: GlTarget, blurredMask: WebGLTexture) {
     drawFullscreen(this.gl, this.programs.shadowComposite, target, {
       textures: { sceneTexture: source.texture, shadowMaskTexture: blurredMask },
       vec4Arrays: { u_globals: this.globals },
       clear: OPAQUE_BLACK,
     })
-    return true
   }
 
-  private renderContainer(sharp: GlTarget, blurredBackdrop: WebGLTexture, displacementField: WebGLTexture, target: GlTarget) {
+  private renderContainer(
+    sharp: GlTarget,
+    blurredBackdrop: WebGLTexture,
+    displacementField: WebGLTexture,
+    target: GlTarget,
+    shadowMask: WebGLTexture | null,
+  ) {
     const contentTexture = this.contentSource?.atlasTexture ?? this.emptyTexture
     const contentEntries = this.contentSource?.contentEntriesTexture ?? this.emptyContentEntries.texture
     drawFullscreen(this.gl, this.programs.glass, target, {
@@ -313,6 +330,7 @@ export class WebGl2GlassCore {
         backgroundTextureBlurred: blurredBackdrop,
         glassContentTexture: contentTexture,
         displacementFieldTexture: displacementField,
+        shadowMaskTexture: shadowMask ?? this.emptyTexture,
         u_contentEntries: contentEntries,
       },
       vec4Arrays: { u_globals: this.globals },
@@ -452,14 +470,16 @@ export class WebGl2GlassCore {
       GlobalsLayout.write(this.globals, globalsValues(container, packed.shapeCount, this.width, this.height, this.currentDpr, packed.shapes))
       const blurRadiusPx = container.blur * this.currentDpr
       let blurredBackdrop = this.blur.render(current.texture, blurRadiusPx, targets.backdropBlur)
-      if (blurRadiusPx <= 0 && this.shouldRenderShadow(container)) {
+      if (blurRadiusPx <= 0 && !container.optics && this.shouldRenderShadow(container)) {
         // Same as the WebGPU core: snapshot the sharp scene so the glass pass
         // never samples the texture it renders into after the shadow swap.
         const snapshot = targets.backdropBlur.levels[0].pong
         drawFullscreen(gl, this.programs.blit, snapshot, { textures: { inputTexture: current.texture } })
         blurredBackdrop = snapshot.texture
       }
-      const displacementField = this.renderDisplacementField(container)
+      const displacementField = container.optics
+        ? this.renderNativeBody(current, blurredBackdrop, container, packed.shapes)
+        : this.renderDisplacementField(container)
 
       const metricsState = this.metricsStates.get(container)
       if (metricsState) {
@@ -467,10 +487,13 @@ export class WebGl2GlassCore {
         this.renderBackdropMetrics(metricsState, packed.bounds, blurredBackdrop)
       }
 
-      if (this.renderShadow(current, next, container)) {
+      const shadowMask = this.renderShadowMask(container, packed.shapes)
+      // Native glass applies its shadow itself, so that it refracts the scene without it.
+      if (shadowMask && !container.optics) {
+        this.compositeShadow(current, next, shadowMask)
         swap()
       }
-      this.renderContainer(current, blurredBackdrop, displacementField, next)
+      this.renderContainer(current, blurredBackdrop, displacementField, next, shadowMask)
       swap()
     }
 

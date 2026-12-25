@@ -48,9 +48,19 @@ await page.waitForTimeout(3500)
 writeFileSync(`${media}showcase.png`, await page.screenshot())
 await page.close()
 
+// Native (left) next to glassform (right); needs a fidelity/score.mjs run.
+page = await browser.newPage({ viewport: { width: 1480, height: 996 }, deviceScaleFactor: 1 })
+const pairs = ['capsule-regular-light-stripes', 'card-regular-dark-photo', 'capsule-clear-light-stripes', 'card-regular-light-photo']
+await page.goto('http://127.0.0.1:5199/e2e/pages/importmap.js')
+await page.setContent(`<style>body{margin:0;display:grid;grid-template-columns:repeat(4,360px);gap:8px 13px;background:#fff;font:600 17px system-ui;color:#222}img{width:360px;display:block}</style>${
+  ['SwiftUI', 'glassform', 'SwiftUI', 'glassform'].map((label) => `<div>${label}</div>`).join('')}${
+  pairs.map((id) => `<img src="/fidelity/native-captures/${id}.png"><img src="/fidelity/out/chromium-webgpu/${id}.png">`).join('')}`, { waitUntil: 'networkidle' })
+writeFileSync(`${media}compare.png`, await page.locator('body').screenshot())
+await page.close()
+
 await browser.close()
 server.close()
-for (const name of ['hero', 'playground', 'showcase']) {
+for (const name of ['hero', 'playground', 'showcase', 'compare']) {
   execFileSync('cwebp', ['-q', '82', '-quiet', `${media}${name}.png`, '-o', `${media}${name}.webp`])
   rmSync(`${media}${name}.png`)
 }

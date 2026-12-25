@@ -4,6 +4,7 @@ import {
   sanitizeCornerRadius,
   sanitizeCornerSmoothing,
 } from './corner-smoothing'
+import type { GlassOptics } from './native-glass'
 import { composeTransform, identityMatrix, multiplyMatrices, type Matrix2D } from './matrix'
 import {
   DEFAULT_BLEND_SUPPORT_GATING,
@@ -143,6 +144,15 @@ export type ContainerInit = Partial<Transform> & {
    * shape's short side, capped at `bezelWidth`. Thickness scales with it.
    */
   adaptiveBezel?: boolean
+  /**
+   * Draws the container with the recipe macOS uses, which `resolveMaterial` sets
+   * for regular and clear glass. `bezelWidth` and `thickness` then cap the lens
+   * depth and strength in points, and `specularOpacity` and `keyLightAmount` set
+   * the rim line and the glow inside it. The `ior`, `surfaceProfile`,
+   * `lightDirection`, other `specular*` and `keyLight*`, `reflectionOffset` and
+   * `displacementBlur` fields only apply without it. Defaults to `null`.
+   */
+  optics?: GlassOptics | null
 }
 
 /**
@@ -868,6 +878,8 @@ export class Container implements Transform {
   faceMaxLuma = 1
   /** Size the bezel from the shapes like macOS (see ContainerInit.adaptiveBezel). */
   adaptiveBezel = false
+  /** Native glass recipe, or null for the hand-tunable lens (see ContainerInit.optics). */
+  optics: GlassOptics | null = null
   /** RGBA color used by the container's drop shadow. Alpha `0` disables shadows. */
   shadowColor: RgbaColor = { r: 0, g: 0, b: 0, a: 0.12 }
   /** Horizontal drop shadow offset in CSS pixels. */
@@ -994,6 +1006,9 @@ export class Container implements Transform {
       if (options[key] !== undefined) {
         this[key] = options[key]
       }
+    }
+    if (options.optics !== undefined) {
+      this.optics = options.optics
     }
     if (options.adaptiveBezel !== undefined) {
       this.adaptiveBezel = options.adaptiveBezel

@@ -9,7 +9,7 @@
     "score": "node score.mjs"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.2",
+    "@playwright/test": "1.66.1",
     "pngjs": "7.0.0",
     "ssim.js": "5.0.1"
   }

@@ -141,7 +141,7 @@ const glass = new Glass({
 })
 ```
 
-`cornerSmoothing: 0` produces circular rounded-rectangle corners. Higher values use a fuller p-norm corner curve; the default `0.6` is tuned for an iOS-like squircle. Very constrained corners automatically reduce smoothing back toward a circular shape.
+`cornerSmoothing: 0` produces circular rounded-rectangle corners. The default `0.6` follows Apple's continuous corner, measured from SwiftUI shapes. Each side is smoothed as far as it has room, so a capsule eases into its long sides and a circle stays a circle.
 
 ### Node Relationship Rules
 
@@ -166,6 +166,8 @@ That means a `Glass` must ultimately be nested under a `Container`; it cannot be
 | Specular and reflection | `lightDirection`, `specularStrength`, `specularWidth`, `specularFalloff`, `oppositeSpecularStrength`, `specularSharpness`, `specularOpacity`, `reflectionOffset` |
 | Color and shadow | `tint`, `shadowColor`, `shadowOffsetX`, `shadowOffsetY`, `shadowBlur`, `shadowSpread` |
 | Compositing | `opacity`, `zIndex` |
+
+`optics` selects the macOS glass recipe (`'regular-light'`, `'regular-dark'` or `'clear'`); `resolveMaterial()` and the `material` prop set it. The recipe scales the lens, contrast and shadow with each shape's short side, and reads `blur`, `thickness` and `bezelWidth` (largest lens strength and depth), `displacementFactor`, `dispersion`, `saturation`, `whiteLevel`, `blackLevel`, `faceMaxLuma`, `specularOpacity` (rim line), `keyLightAmount` (rim glow), `tint` and the shadow. With `optics: null`, the default, you get the hand-tunable lens and all the properties above.
 
 Default values:
 
