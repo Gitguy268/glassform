@@ -1,0 +1,7 @@
+{
+  "name": "gitguy268/glassform",
+  "description": "Apple-style liquid glass drawn onto RGBA pixels",
+  "license": "MIT",
+  "require": { "php": ">=8.1", "ext-ffi": "*", "ext-json": "*" },
+  "autoload": { "classmap": ["Glassform.php"] }
+}

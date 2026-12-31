@@ -1,0 +1,57 @@
+name: Bindings
+
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - 'bindings/**'
+      - 'crates/**'
+      - 'spec/**'
+      - 'fidelity/scenes.json'
+      - 'Cargo.*'
+      - '.github/workflows/bindings.yml'
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bindings-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            languages: c go python ruby php dotnet java zig
+          - os: windows-latest
+            languages: c go python dotnet java
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    env:
+      DOTNET_NOLOGO: true
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: bindings/go/go.mod
+          cache-dependency-path: bindings/go/go.sum
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 8.0.x
+      - uses: astral-sh/setup-uv@v10.4.2
+      - if: contains(matrix.languages, 'zig')
+        uses: mlugg/setup-zig@v2.2.1
+        with:
+          version: 0.17.1
+      - run: cargo test --locked --release -p glassform -p glassform-ffi
+      - run: bindings/test.sh ${{ matrix.languages }}
+        shell: bash

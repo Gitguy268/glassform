@@ -1,6 +1,8 @@
 [workspace]
 resolver = "3"
-members = ["crates/glassform", "fidelity/fit"]
+members = ["crates/glassform", "crates/glassform-ffi", "fidelity/fit"]
+# Built by maturin, which passes the linker flags a Python module needs.
+exclude = ["bindings/python"]
 
 [workspace.package]
 version = "0.1.0"

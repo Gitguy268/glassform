@@ -1,0 +1,26 @@
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[project]
+name = "glassform"
+version = "0.1.0"
+description = "Apple-style liquid glass drawn onto Pillow images and NumPy arrays"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Lucas Van De Weerd" }]
+requires-python = ">=3.10"
+keywords = ["liquid-glass", "glassmorphism", "image", "pillow", "numpy"]
+classifiers = ["Programming Language :: Rust", "Topic :: Multimedia :: Graphics", "Typing :: Typed"]
+
+[project.urls]
+Homepage = "https://gitguy268.github.io/glassform/"
+Repository = "https://github.com/Gitguy268/glassform"
+
+[dependency-groups]
+test = ["pytest", "pillow", "numpy"]
+
+[tool.maturin]
+python-source = "python"
+module-name = "glassform._glassform"

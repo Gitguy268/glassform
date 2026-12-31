@@ -1,0 +1,7 @@
+.{
+    .name = .glassform,
+    .version = "0.1.0",
+    .minimum_zig_version = "0.16.0",
+    .fingerprint = 0x3486cd4593b191b6,
+    .paths = .{ "build.zig", "build.zig.zon", "glassform.zig", "README.md" },
+}

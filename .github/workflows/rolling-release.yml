@@ -139,9 +139,70 @@ jobs:
           path: out/*
           if-no-files-found: error
 
+  native:
+    name: C library and Python wheel (${{ matrix.name }})
+    needs: build
+    strategy:
+      matrix:
+        include:
+          - { name: macos, os: macos-latest, wheel: universal2-apple-darwin }
+          - { name: linux-x64, os: ubuntu-22.04, wheel: x86_64 }
+          - { name: linux-arm64, os: ubuntu-22.04-arm, wheel: aarch64 }
+          - { name: windows-x64, os: windows-latest, wheel: x64 }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.build.outputs.sha }}
+          persist-credentials: false
+      - name: Build the C library
+        shell: bash
+        env:
+          NAME: glassform-c-${{ matrix.name }}
+        run: |
+          set -euo pipefail
+          mkdir -p out "pkg/$NAME"
+          cp bindings/c/glassform.h LICENSE "pkg/$NAME/"
+          if [ "$RUNNER_OS" = macOS ]; then
+            for target in aarch64-apple-darwin x86_64-apple-darwin; do
+              rustup target add "$target"
+              cargo build --locked --release -p glassform-ffi --target "$target"
+            done
+            for file in libglassform_ffi.dylib libglassform_ffi.a; do
+              lipo -create target/{aarch64,x86_64}-apple-darwin/release/$file -output "pkg/$NAME/$file"
+            done
+            install_name_tool -id @rpath/libglassform_ffi.dylib "pkg/$NAME/libglassform_ffi.dylib"
+            codesign --force --sign - "pkg/$NAME/libglassform_ffi.dylib"
+          else
+            cargo build --locked --release -p glassform-ffi
+            cd target/release
+            for file in libglassform_ffi.so libglassform_ffi.a glassform_ffi.dll glassform_ffi.dll.lib glassform_ffi.lib; do
+              if [ -f "$file" ]; then cp "$file" "../../pkg/$NAME/"; fi
+            done
+            cd ../..
+          fi
+          if [ "$RUNNER_OS" = Windows ]; then
+            (cd pkg && 7z a -bso0 "../out/$NAME.zip" "$NAME")
+          else
+            tar -czf "out/$NAME.tar.gz" -C pkg "$NAME"
+          fi
+      - name: Build the Python wheel
+        uses: PyO3/maturin-action@v1.51.0
+        with:
+          working-directory: bindings/python
+          target: ${{ matrix.wheel }}
+          manylinux: auto
+          args: --release --out ../../out
+      - uses: actions/upload-artifact@v7
+        with:
+          name: rolling-native-${{ matrix.name }}
+          path: out/*
+          if-no-files-found: error
+
   publish:
     name: Update the rolling release
-    needs: build
+    needs: [build, native]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
