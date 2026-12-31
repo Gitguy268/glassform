@@ -1,11 +1,12 @@
 import { existsSync } from 'node:fs'
 import { expect, test } from '@playwright/test'
-import { trackErrors } from './helpers'
+import { skipWithoutWebGl2, trackErrors } from './helpers'
 
 test.skip(!existsSync(new URL('../../apps/site/dist/index.html', import.meta.url)), 'the site is not built')
 
 for (const route of ['', 'showcase', 'playground', 'web', '3d', 'languages', 'fidelity', 'docs']) {
   test(`site page "${route}" loads without errors`, async ({ page }) => {
+    if (['', 'showcase', 'playground', '3d'].includes(route)) await skipWithoutWebGl2(page, test.skip)
     const errors = trackErrors(page)
     await page.goto(`/apps/site/dist/index.html#/${route}`)
     await expect(page.locator('main :is(h1, canvas)').first()).toBeVisible({ timeout: 30_000 })
