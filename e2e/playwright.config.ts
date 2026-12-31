@@ -9,7 +9,7 @@ export default defineConfig({
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: { baseURL: 'http://127.0.0.1:5199', viewport: { width: 400, height: 280 }, deviceScaleFactor: 2 },
   webServer: {
-    command: 'node serve.mjs',
+    command: 'node build-frameworks.mjs && node serve.mjs',
     url: 'http://127.0.0.1:5199/e2e/probe.html',
     reuseExistingServer: !process.env.CI,
   },

@@ -1,5 +1,5 @@
 // Writes the glass recipe for the other languages from the TypeScript source.
-//   pnpm --filter @glassform/core build && node scripts/export-recipe.mjs [--check]
+//   pnpm build && node scripts/export-recipe.mjs [--check]
 // --check changes nothing and fails when a file is out of date (used in CI).
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
@@ -8,6 +8,8 @@ import {
   CORNER_EXPONENT_BOTH, CORNER_EXPONENT_GAIN, CORNER_EXPONENT_OTHER, CORNER_EXTENT_BOTH, CORNER_EXTENT_GAIN, CORNER_REACH_GAIN, NATIVE_RECIPES, NATIVE_SHADING, NATIVE_TINT,
   nativeFace, nativeShapeOptics, nativeTintMatrix, parseColor, resolveCorner, resolveMaterial,
 } from '../packages/core/dist/index.js'
+import { levelsToCss } from '../packages/css/dist/index.js'
+import { nativeLook } from '../packages/css/src/native.ts'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const check = process.argv.includes('--check')
@@ -87,7 +89,111 @@ pub type TintTable = [[f32; 5]; 8];
 ${Object.entries(NATIVE_TINT).map(([key, table]) => `pub const ${snake(key).toUpperCase()}: TintTable = ${rustNumber(table)};`).join('\n')}
 `)
 
+// Plain CSS and Tailwind
+const CLASS_SIZE = 64 // points; a static class cannot follow the element's size
+const classLook = (optics) => {
+  const look = nativeLook({ ...MATERIALS[optics], optics }, CLASS_SIZE, CLASS_SIZE, CLASS_SIZE / 2)
+  const { black, white, chroma } = look.face
+  const levels = levelsToCss(white, black)
+  const veil = (alpha) => `rgb(255 255 255 / ${Math.min(alpha, 1).toFixed(3)})`
+  const rim = veil(1.2 * look.rim * MATERIALS[optics].specularOpacity)
+  const glow = veil(look.rim * MATERIALS[optics].keyLightAmount)
+  return {
+    blur: `blur(${look.wideSigma.toFixed(2)}px)`,
+    'blur-share': look.extend === 0 ? '0.5' : '0.8',
+    face: `saturate(${(chroma(0.4) / (white - black)).toFixed(3)}) contrast(${levels.contrast.toFixed(3)}) brightness(${levels.brightness.toFixed(3)})`,
+    // Inset shadows moved up and down thin out where the edge turns vertical, like the native rim.
+    light: `inset 0 1px ${rim}, inset 0 -1px ${rim}, inset 0 2.5px 3px -1.5px ${glow}, inset 0 -2.5px 3px -1.5px ${glow}`,
+    shadow: `0 0 0 0.5px rgb(0 0 0 / 0.18), 0 ${MATERIALS[optics].shadowOffsetY}px ${(look.shadowBlur * 0.9).toFixed(1)}px rgb(0 0 0 / ${look.shadowAlpha.toFixed(3)})`,
+    solid: optics === 'regular-dark' ? '#212121' : '#f5f5f5',
+  }
+}
+const indent = (text, by) => text.replace(/^(?=.)/gm, ' '.repeat(by))
+const looks = Object.fromEntries(Object.keys(recipes).map((optics) => (
+  [optics, Object.entries(classLook(optics)).map(([key, value]) => `--glass-${key}: ${value};`).join('\n')]
+)))
+const SURFACE = `box-shadow: var(--glass-shadow);
+&::before,
+&::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  corner-shape: inherit;
+  pointer-events: none;
+}
+&::before {
+  opacity: var(--glass-blur-share);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+&::after {
+  -webkit-backdrop-filter: var(--glass-face);
+  backdrop-filter: var(--glass-face);
+  background: var(--glass-tint, transparent);
+  box-shadow: var(--glass-light);
+}
+@media (prefers-reduced-transparency: reduce) {
+  &::before,
+  &::after {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  &::after {
+    background: linear-gradient(var(--glass-tint, transparent) 0 0) var(--glass-solid);
+  }
+}`
+// Under every other rule, so that a class such as `absolute` still wins.
+const PLACE = 'position: relative;\nz-index: 0;'
+emit('packages/css/glass.css', `/* ${NOTE.replace('packages/core/src/native-glass.ts', 'the recipe in @glassform/core')} */
+:where(.glass, .glass-light, .glass-dark, .glass-clear) {
+${indent(PLACE, 2)}
+}
+.glass,
+.glass-light {
+${indent(looks['regular-light'], 2)}
+}
+@media (prefers-color-scheme: dark) {
+  .glass {
+${indent(looks['regular-dark'], 4)}
+  }
+}
+.glass-dark {
+${indent(looks['regular-dark'], 2)}
+}
+.glass-clear {
+${indent(looks.clear, 2)}
+}
+.glass,
+.glass-light,
+.glass-dark,
+.glass-clear {
+${indent(SURFACE, 2)}
+}
+`)
+const utility = (name, look) => `@utility ${name} {
+  :where(&) {
+${indent(PLACE, 4)}
+  }
+${indent(look, 2)}
+${indent(SURFACE, 2)}
+}
+`
+emit('packages/tailwind/index.css', `/* ${NOTE.replace('packages/core/src/native-glass.ts', 'the recipe in @glassform/core')} */
+${[
+  utility('glass', `${looks['regular-light']}\n@variant dark {\n${indent(looks['regular-dark'], 2)}\n}`),
+  utility('glass-light', looks['regular-light']),
+  utility('glass-dark', looks['regular-dark']),
+  utility('glass-clear', looks.clear),
+].join('\n')}
+@utility glass-tint-* {
+  --glass-tint: --value(--color-*, [color]);
+  --glass-tint: color-mix(in oklab, --value(--color-*, [color]) calc(--modifier(integer) * 1%), transparent);
+}
+`)
+
 if (stale.length) {
-  console.error(`out of date: ${stale.join(', ')}\nrun: pnpm --filter @glassform/core build && node scripts/export-recipe.mjs`)
+  console.error(`out of date: ${stale.join(', ')}\nrun: pnpm build && node scripts/export-recipe.mjs`)
   process.exit(1)
 }

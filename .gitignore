@@ -21,3 +21,4 @@ bindings/zig/.zig-cache
 bindings/zig/zig-out
 bindings/zig/zig-pkg
 __pycache__
+e2e/pages/frameworks

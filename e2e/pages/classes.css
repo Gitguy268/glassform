@@ -1,0 +1,6 @@
+/* Compiled by build-frameworks.mjs for classes.html. Theme only: the page has no reset. */
+@layer theme, base, components, utilities;
+@import '../../packages/tailwind/node_modules/tailwindcss/theme.css' layer(theme);
+@import '../../packages/tailwind/node_modules/tailwindcss/utilities.css' layer(utilities) source(none);
+@import '../../packages/tailwind/index.css';
+@source inline('glass glass-light glass-dark glass-clear absolute glass-tint-blue-500/50 dark:glass-dark');
