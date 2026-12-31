@@ -18,9 +18,9 @@ run() (
   cd "$root/bindings"
   case $1 in
     c)
-      cmake -S c -B "$root/target/cmake" -DCMAKE_BUILD_TYPE=Release
-      cmake --build "$root/target/cmake" --config Release
-      ctest --test-dir "$root/target/cmake" --build-config Release --output-on-failure
+      cmake -S c -B "$root/target/cmake" -DCMAKE_BUILD_TYPE=Release &&
+        cmake --build "$root/target/cmake" --config Release &&
+        ctest --test-dir "$root/target/cmake" --build-config Release --output-on-failure
       ;;
     go) cd go && go vet . && go test -count=1 . ;;
     python) cd python && uv run --no-project --isolated --python '>=3.10' --with . --with pytest --with pillow --with numpy pytest -q tests ;;
@@ -38,8 +38,13 @@ if [ $# -eq 0 ]; then
     if command -v "${name#*:}" > /dev/null; then set -- "$@" "${name%:*}"; else echo "skipped ${name%:*}: ${name#*:} is not installed"; fi
   done
 fi
+failed=
 for language in "$@"; do
   echo "== $language"
-  run "$language"
+  run "$language" || failed="$failed $language"
 done
+if [ -n "$failed" ]; then
+  echo "failed:$failed" >&2
+  exit 1
+fi
 echo "passed: $*"

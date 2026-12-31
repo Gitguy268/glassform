@@ -1,5 +1,6 @@
 // The same call from C++.
 #include "glassform.h"
+#include <cstdint>
 #include <array>
 #include <iostream>
 #include <vector>
