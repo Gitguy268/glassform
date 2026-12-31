@@ -39,4 +39,9 @@ describe('displacement map', () => {
     expect(at(100, 2)[1]).toBeGreaterThan(128)
     expect(height).toBe(80)
   })
+  it('stores native lens offsets on one scale, whatever the size of the map', () => {
+    const options = { width: 200, height: 80, cornerRadius: 40, cornerSmoothing: 0.6, bezelWidth: 20, nativeFan: 0 }
+    expect(buildDisplacementPixels(options).maxSlope).toBe(1)
+    expect(buildDisplacementPixels({ ...options, scale: 0.5 }).maxSlope).toBe(1)
+  })
 })

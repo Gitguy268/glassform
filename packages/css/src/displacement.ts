@@ -6,7 +6,7 @@
  * offset follows the same outline and lens as the GPU renderer, so the CSS tier
  * bends light the same way at the edges.
  */
-import { CORNER_EXPONENT_GAIN, CORNER_EXTENT_GAIN, CORNER_REACH_GAIN, resolveCorner } from '@glassform/core'
+import { CORNER_REACH_GAIN, resolveCorner } from '@glassform/core'
 
 /** Shape and optics used to build one map. */
 export type DisplacementMapOptions = {
@@ -32,19 +32,15 @@ export function roundedRectDistance(
   radius: number,
   smoothing: number,
 ) {
-  const corner = resolveCorner(halfWidth, halfHeight, radius, smoothing)
+  const { extentX, extentY, exponentX: px, exponentY: py } = resolveCorner(halfWidth, halfHeight, radius, smoothing)
   const edgeX = Math.abs(x) - halfWidth
   const edgeY = Math.abs(y) - halfHeight
-  const extentX = corner.radius * (1 + CORNER_EXTENT_GAIN * corner.smoothingX)
-  const extentY = corner.radius * (1 + CORNER_EXTENT_GAIN * corner.smoothingY)
   const ax = (edgeX + extentX) / extentX
   const ay = (edgeY + extentY) / extentY
   if (Math.min(ax, ay) <= 0) {
     return Math.max(edgeX, edgeY)
   }
   // First-order distance, exact for arcs and within a pixel near smoothed corners.
-  const px = 2 + CORNER_EXPONENT_GAIN * corner.smoothingX
-  const py = 2 + CORNER_EXPONENT_GAIN * corner.smoothingY
   const mean = (px + py) / 2
   const sum = ax ** px + ay ** py
   const f = sum ** (1 / mean)
@@ -87,7 +83,8 @@ export function buildDisplacementPixels(options: DisplacementMapOptions) {
   const bezel = Math.max(options.bezelWidth, 1)
   const data = new Uint8ClampedArray(width * height * 4)
   const vectors = new Float32Array(width * height * 2)
-  let maxOffset = 1e-4
+  // The native lens never bends by more than 1. The bezel's largest slope depends on where the pixels fall.
+  let maxOffset = options.nativeFan === undefined ? 1e-4 : 1
 
   for (let py = 0; py < height; py += 1) {
     for (let px = 0; px < width; px += 1) {

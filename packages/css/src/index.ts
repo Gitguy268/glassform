@@ -1,4 +1,4 @@
-import { CORNER_EXPONENT_GAIN, CORNER_EXTENT_GAIN, resolveCorner, resolveMaterial, type GlassAppearance, type GlassOptics, type GlassVariant, type MaterialParameters, type RgbaColor } from '@glassform/core'
+import { resolveCorner, resolveMaterial, type GlassAppearance, type GlassOptics, type GlassVariant, type MaterialParameters, type RgbaColor } from '@glassform/core'
 import { buildDisplacementPixels, displacementMapUrl } from './displacement'
 import { nativeLook, writeNativeFilter } from './native'
 
@@ -91,16 +91,14 @@ const POINTER_GLOW =
 
 /** Apple's continuous corner where `corner-shape` exists, a plain arc elsewhere. */
 function cornerStyle(width: number, height: number, cornerRadius: number, smoothing: number) {
-  const { radius, smoothingX, smoothingY } = resolveCorner(width / 2, height / 2, cornerRadius, smoothing)
+  const { smoothingX, smoothingY, extentX, extentY, exponentX, exponentY } = resolveCorner(width / 2, height / 2, cornerRadius, smoothing)
   // CSS has one exponent for both axes, so capsule ends are closer as plain arcs.
   if (Math.min(smoothingX, smoothingY) === 0 || !globalThis.CSS?.supports?.('corner-shape', 'superellipse(1.5)')) {
     return { borderRadius: `${cornerRadius}px`, cornerShape: '' }
   }
-  const extent = (amount: number) => `${(radius * (1 + CORNER_EXTENT_GAIN * amount)).toFixed(2)}px`
-  const exponent = 2 + (CORNER_EXPONENT_GAIN * (smoothingX + smoothingY)) / 2
   return {
-    borderRadius: `${extent(smoothingX)} / ${extent(smoothingY)}`,
-    cornerShape: `superellipse(${Math.log2(exponent).toFixed(3)})`,
+    borderRadius: `${extentX.toFixed(2)}px / ${extentY.toFixed(2)}px`,
+    cornerShape: `superellipse(${Math.log2((exponentX + exponentY) / 2).toFixed(3)})`,
   }
 }
 
@@ -108,7 +106,13 @@ function resolveAppearance(appearance: CssGlassOptions['appearance']): GlassAppe
   if (appearance === 'light' || appearance === 'dark') {
     return appearance
   }
-  return typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+  return prefers('(prefers-color-scheme: dark)') ? 'dark' : 'light'
+}
+
+const REDUCED_TRANSPARENCY = '(prefers-reduced-transparency: reduce)'
+
+function prefers(query: string) {
+  return typeof matchMedia === 'function' && matchMedia(query).matches
 }
 
 function makeLayer(name: string) {
@@ -219,9 +223,7 @@ export function glass(element: HTMLElement, options: CssGlassOptions = {}): CssG
         lastMapKey = key
         filter.setAttribute('width', String(width))
         filter.setAttribute('height', String(height))
-        // The map is normalised to its largest offset, which is slightly below 1 on small maps.
-        const { maxSlope } = buildDisplacementPixels({ ...map, scale: 0.5 })
-        writeNativeFilter(filter, { ...look, amount: look.amount * maxSlope }, displacementMapUrl(map), width, height)
+        writeNativeFilter(filter, look, displacementMapUrl(map), width, height)
       }
       backdrop.style.backdropFilter = `url(#${id})`
       backdrop.style.opacity = ''
@@ -264,6 +266,18 @@ export function glass(element: HTMLElement, options: CssGlassOptions = {}): CssG
     ].filter(Boolean).join(', ')
   }
 
+  /** Covers the page for people who asked their system for less transparency; the rim and shadow stay. */
+  const applySolid = ({ r, g, b, a }: MaterialParameters['tint'], appearance: GlassAppearance) => {
+    refracting = false
+    for (const layer of [backdrop, tint]) {
+      layer.style.backdropFilter = 'none'
+      layer.style.setProperty('-webkit-backdrop-filter', 'none')
+    }
+    const gray = appearance === 'dark' ? 0.13 : 0.96
+    const [red, green, blue] = [r, g, b].map((channel) => gray + (channel - gray) * a)
+    tint.style.background = cssColor({ r: red, g: green, b: blue, a: 1 })
+  }
+
   const apply = () => {
     const appearance = resolveAppearance(current.appearance)
     const material = { ...resolveMaterial({ variant: current.variant, tint: current.tint, appearance }), ...current.params }
@@ -277,6 +291,9 @@ export function glass(element: HTMLElement, options: CssGlassOptions = {}): CssG
 
     if (material.optics) {
       applyNative({ ...material, optics: material.optics }, width, height, radius)
+      if (prefers(REDUCED_TRANSPARENCY)) {
+        applySolid(material.tint, appearance)
+      }
       return
     }
 
@@ -350,6 +367,9 @@ export function glass(element: HTMLElement, options: CssGlassOptions = {}): CssG
       ? `${material.shadowOffsetX}px ${material.shadowOffsetY}px ${material.shadowBlur}px ${material.shadowSpread}px ${cssColor(material.shadowColor)}`
       : ''
     element.style.boxShadow = [shadow, previous.boxShadow].filter(Boolean).join(', ')
+    if (prefers(REDUCED_TRANSPARENCY)) {
+      applySolid(material.tint, appearance)
+    }
   }
 
   const onPointerMove = (event: PointerEvent) => {
@@ -364,7 +384,9 @@ export function glass(element: HTMLElement, options: CssGlassOptions = {}): CssG
   }
   const onPointerDown = () => {
     element.style.setProperty('--glassform-glow', '0.32')
-    element.style.transform = `${previous.transform} scale(1.04)`.trim()
+    if (!prefers('(prefers-reduced-motion: reduce)')) {
+      element.style.transform = `${previous.transform} scale(1.04)`.trim()
+    }
   }
   const onPointerUp = () => {
     element.style.setProperty('--glassform-glow', '0.18')
@@ -401,12 +423,14 @@ export function glass(element: HTMLElement, options: CssGlassOptions = {}): CssG
   const resizeObserver = typeof ResizeObserver === 'function' ? new ResizeObserver(() => apply()) : null
   resizeObserver?.observe(element)
   const media = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null
+  const transparency = typeof matchMedia === 'function' ? matchMedia(REDUCED_TRANSPARENCY) : null
   const onScheme = () => {
     if ((current.appearance ?? 'auto') === 'auto') {
       apply()
     }
   }
   media?.addEventListener?.('change', onScheme)
+  transparency?.addEventListener?.('change', apply)
 
   apply()
   syncInteractive()
@@ -424,6 +448,7 @@ export function glass(element: HTMLElement, options: CssGlassOptions = {}): CssG
     destroy() {
       resizeObserver?.disconnect()
       media?.removeEventListener?.('change', onScheme)
+      transparency?.removeEventListener?.('change', apply)
       unbindInteractive()
       backdrop.remove()
       tint.remove()

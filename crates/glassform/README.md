@@ -1,6 +1,6 @@
 # glassform for Rust
 
-Draws Apple-style liquid glass onto an image, on the CPU. It uses the same measured recipe as the [web renderers](https://github.com/Gitguy268/glassform) and gives the same picture: at most 3 of 255 colour levels away from WebGPU in the 41 test scenes.
+Draws Apple-style liquid glass onto an image, on the CPU. It uses the same measured recipe as the [web renderers](https://github.com/Gitguy268/glassform) and gives the same picture: at most 5 of 255 colour levels away from WebGPU in the 41 test scenes.
 
 ```toml
 [dependencies]

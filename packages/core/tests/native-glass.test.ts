@@ -23,6 +23,15 @@ describe('native glass recipe', () => {
     },
   )
 
+  it('fits the lens of a group to its smallest shape', () => {
+    // From captures of two circles in one GlassEffectContainer (melt-11 and melt-23 in fidelity/holdout).
+    const light = resolveMaterial({ variant: 'regular', appearance: 'light' })
+    expect(nativeShapeOptics('regular-light', 51, light, 34)).toMatchObject({ amount: 17, height: 8.5 })
+    const clear = nativeShapeOptics('clear', 50, resolveMaterial({ variant: 'clear' }), 31)
+    expect(clear.amount).toBeCloseTo(20.15)
+    expect(clear.height).toBeCloseTo(11.16)
+  })
+
   it.each([['capsule-tint-blue-light-photo', '#0a84ff'], ['capsule-tint-red-light-photo', '#ff3b30']])(
     'colours glass like the tint matrix of %s',
     (id, color) => {

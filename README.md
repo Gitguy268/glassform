@@ -102,14 +102,16 @@ The [`fidelity/`](fidelity) folder measures the difference with Apple's own glas
 
 | Engine | Renderer | Mean SSIM | Mean ΔE2000 | Pixels under ΔE 2 |
 | --- | --- | --- | --- | --- |
-| Chromium | WebGPU | 0.988 | 0.57 | 95.0 % |
-| Chromium | WebGL2 | 0.988 | 0.57 | 95.0 % |
-| Firefox | WebGL2 | 0.988 | 0.57 | 95.0 % |
-| Safari (WebKit) | WebGPU | 0.988 | 0.57 | 95.0 % |
-| Chromium | CSS tier | 0.954 | 1.47 | 82.5 % |
-| Chromium | CSS tier, SVG filter off | 0.909 | 3.16 | 68.4 % |
+| Chromium | WebGPU | 0.992 | 0.50 | 95.8 % |
+| Chromium | WebGL2 | 0.992 | 0.50 | 95.8 % |
+| Firefox | WebGL2 | 0.992 | 0.50 | 95.8 % |
+| Safari (WebKit) | WebGPU | 0.992 | 0.50 | 95.8 % |
+| Chromium | CSS tier | 0.965 | 1.32 | 82.7 % |
+| Chromium | CSS tier, SVG filter off | 0.910 | 3.15 | 68.3 % |
 
-Measured on 2026-12-17 against macOS 27.2.1. A ΔE2000 around 1 is the smallest colour difference most people can see side by side. The worst GPU scene averages 1.06 (a light card over high-contrast stripes) and the best 0.12.
+Measured on 2026-12-31 against macOS 27.2.1; macOS 27.3.1 draws the same scenes the same way. A ΔE2000 around 1 is the smallest colour difference most people can see side by side. The worst GPU scene averages 1.04 (a light card over high-contrast stripes) and the best 0.10.
+
+The recipe was tuned on 343 other captures. On 89 captures it never saw, two backgrounds among them, the shared recipe scores SSIM 0.992 and ΔE 0.61 (Rust engine). Twelve of those are in [`fidelity/holdout`](fidelity/holdout) and run as a test.
 
 <img src="docs/media/compare.webp" alt="Four scenes, each rendered by SwiftUI and by glassform side by side" width="100%">
 
@@ -129,12 +131,13 @@ The first version reported SSIM 0.941. Its reference captures came from an inact
 
 | What | Where | Result |
 | --- | --- | --- |
-| Unit tests (layout, core, css, react) | Node, vitest | 145 pass |
+| Unit tests (layout, core, css, react) | Node, vitest | 147 pass |
 | Lens size rules against the filter values macOS reports, 40 scenes | Node, vitest | pass |
-| Backend selection, forced WebGL2, refraction, content modes, clicks on glass content | Chromium, Chromium with WebGPU, Firefox, WebKit (Playwright 1.65) | pass |
+| Backend selection, forced WebGL2, refraction, content modes, clicks on glass content | Chromium, Chromium with WebGPU, Firefox, WebKit (Playwright 1.66) | pass |
 | Three.js WebGLRenderer path, CSS tier | same four | pass |
+| CSS tier with reduced transparency and reduced motion | Chromium | pass |
 | WebGL2 vs WebGPU parity | Chromium with WebGPU | pass |
-| Fidelity against native SwiftUI glass, 41 scenes | all four, vs macOS 27.2.1 captures | SSIM 0.988, ΔE 0.57 |
+| Fidelity against native SwiftUI glass, 41 scenes | all four, vs macOS 27.2.1 captures | SSIM 0.992, ΔE 0.50 |
 | Site pages load without console errors | Chromium with WebGPU, Firefox, WebKit | pass |
 
 ## Not tested

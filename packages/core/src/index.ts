@@ -31,7 +31,10 @@ export {
 export type { GlassAppearance, GlassMaterial, GlassVariant, MaterialParameters } from './materials'
 export { NATIVE_RECIPES, NATIVE_SHADING, NATIVE_TINT, nativeFace, nativeShapeOptics, nativeTintMatrix } from './native-glass'
 export type { GlassOptics } from './native-glass'
-export { CORNER_EXPONENT_GAIN, CORNER_EXTENT_GAIN, CORNER_REACH_GAIN, resolveCorner } from './corner-smoothing'
+export {
+  CORNER_EXPONENT_BOTH, CORNER_EXPONENT_GAIN, CORNER_EXPONENT_OTHER, CORNER_EXTENT_BOTH, CORNER_EXTENT_GAIN, CORNER_REACH_GAIN,
+  resolveCorner,
+} from './corner-smoothing'
 export type { HtmlContentMode } from './renderer/pixel-sources'
 export const sdfUtils = sdfUtilsValues
 export namespace sdfUtils {

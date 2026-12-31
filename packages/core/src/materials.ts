@@ -74,7 +74,7 @@ const BASE: MaterialParameters = {
   blackLevel: 0.4,
   faceMaxLuma: 0.94,
   specularOpacity: 1,
-  keyLightAmount: 0.512,
+  keyLightAmount: 0.582,
   // Full strength is reached at 160 pt; small controls get a tenth of it.
   shadowColor: { r: 0, g: 0, b: 0, a: 0.3 },
   shadowOffsetX: 0,
@@ -123,6 +123,7 @@ const CLEAR: MaterialParameters = {
   blur: 4.8,
   optics: 'clear',
   saturation: 1.11,
+  keyLightAmount: 0.46,
   whiteLevel: 1.08,
   blackLevel: 0.125,
   faceMaxLuma: 1,
@@ -135,6 +136,7 @@ export const DEFAULT_MATERIAL_PRESETS: Record<PresetKey, MaterialParameters> = {
   'regular-dark': {
     ...BASE,
     optics: 'regular-dark',
+    keyLightAmount: 0.51,
     saturation: 1.3,
     whiteLevel: 1.125,
     blackLevel: 0.125,
