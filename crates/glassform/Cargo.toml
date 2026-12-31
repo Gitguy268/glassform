@@ -1,0 +1,30 @@
+[package]
+name = "glassform"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+homepage.workspace = true
+description = "Apple-style liquid glass drawn onto an image on the CPU, measured against native SwiftUI glass"
+keywords = ["liquid-glass", "glassmorphism", "image", "refraction"]
+categories = ["graphics", "multimedia::images"]
+readme = "README.md"
+
+[features]
+default = ["cli"]
+# The `glassform` command, and the PNG reader it needs.
+cli = ["dep:png"]
+
+[dependencies]
+png = { version = "0.18", optional = true }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[[bin]]
+name = "glassform"
+required-features = ["cli"]
+
+[[example]]
+name = "scenes"
+required-features = ["cli"]

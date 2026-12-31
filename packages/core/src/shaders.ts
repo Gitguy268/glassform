@@ -1,3 +1,4 @@
+import { shadingConstants } from './native-glass'
 import {
   BackdropMetricsBoundsLayout,
   BlurParamsLayout,
@@ -742,6 +743,7 @@ fn applyGlassContent(
   return color;
 }
 
+${shadingConstants('wgsl')}
 const LUMA: vec3f = vec3f(0.2126, 0.7152, 0.0722);
 const HALF_PI: f32 = 1.5707963267948966;
 
@@ -750,7 +752,7 @@ const HALF_PI: f32 = 1.5707963267948966;
 fn nativeBackdrop(uv: vec2f, offsetPx: vec2f, bodyMix: f32) -> vec3f {
   let texel = vec2f(1.0) / globals.canvas.xy;
   let center = uv + offsetPx * texel;
-  let spread = 0.25 * globals.optics.y * texel;
+  let spread = SHARP_BLUR * globals.optics.y * texel;
   let sharp = 0.25 * (
     sampleBackgroundSharp(center + spread * vec2f(-1.0, -1.0)) +
     sampleBackgroundSharp(center + spread * vec2f(1.0, -1.0)) +
@@ -763,7 +765,7 @@ fn nativeBackdrop(uv: vec2f, offsetPx: vec2f, bodyMix: f32) -> vec3f {
 // Very wide backdrop average (a 55 pt Gaussian): two rings of six taps in the
 // wide blur, which is smooth enough to be sampled that sparsely.
 fn nativeSpill(uv: vec2f) -> vec3f {
-  let scale = 55.0 * globals.optics.y / globals.canvas.xy;
+  let scale = SPILL_SIGMA * globals.optics.y / globals.canvas.xy;
   var sum = vec3f(0.0);
   for (var i = 0; i < 12; i = i + 1) {
     let turn = f32(i) * HALF_PI / 3.0;
@@ -808,22 +810,22 @@ fn nativeGlass(uv: vec2f, fragCoord: vec2f, shapeCount: u32) -> vec4f {
     // Regular glass: lighten or darken by a wide blur that is not refracted.
     let wide = sampleBackgroundBlurred(uv);
     let extended = select(min(backdrop, wide), max(backdrop, wide), globals.optics.z > 0.0);
-    backdrop = mix(mix(backdrop, extended, 0.9), wide, 0.5);
+    backdrop = mix(mix(backdrop, extended, EXTEND_SHARE), wide, WIDE_SHARE);
     if (growth > 0.0) {
       backdrop = mix(backdrop, nativeSpill(uv), growth * globals.opticsRim.w);
     }
   }
 
   let luma = max(dot(backdrop, LUMA), 0.0);
-  let keep = 1.0 - field.optics.w * pow(luma, 1.15);
+  let keep = 1.0 - field.optics.w * pow(luma, CAP_POWER);
   var level = (globals.face.z + luma * (globals.face.y - globals.face.z)) * keep;
   level = mix(level, 1.0, globals.opticsFace.x);
   let lift = globals.opticsLift;
   level = level + growth * (lift.x + (lift.y + lift.z * level) * level);
   var face = vec3f(level) + (backdrop - vec3f(luma)) * globals.opticsFace.y * keep * (1.0 + growth * lift.w);
   if (globals.opticsFace.z > 0.0) {
-    let ring = sceneSdfSample(fragCoord - vec2f(0.0, 8.0 * pxPerPt), shapeCount, globals.shape.x).distance / pxPerPt;
-    face = face * (1.0 - globals.opticsFace.z * exp(-ring * ring / 72.0));
+    let ring = sceneSdfSample(fragCoord - vec2f(0.0, RING_OFFSET * pxPerPt), shapeCount, globals.shape.x).distance / pxPerPt;
+    face = face * (1.0 - globals.opticsFace.z * exp(-ring * ring / RING_FALLOFF));
   }
   let tintBase = mix(vec3f(dot(face, LUMA)), face, globals.tintSlope.w);
   face = mix(face, tintBase * globals.tintSlope.xyz + globals.tintOffset.xyz, globals.tint.a);
@@ -831,9 +833,9 @@ fn nativeGlass(uv: vec2f, fragCoord: vec2f, shapeCount: u32) -> vec4f {
 
   // Rim light from above and below: a bright line on the edge and a glow inside it.
   let angle = acos(clamp(abs(field.gradient.y), 0.0, 1.0)) / HALF_PI;
-  let line = 1.1 * clamp((0.75 - depth) * pxPerPt + 0.5, 0.0, 1.0) * pow(1.0 - angle, 1.1);
-  let lobe = cos(min(angle * 1.4516, 1.0) * HALF_PI);
-  let glow = max(globals.keyLight.w * exp(-max(depth, 0.0) / 2.4) - 0.017, 0.0) * lobe * lobe;
+  let line = LINE_GAIN * clamp((LINE_WIDTH - depth) * pxPerPt + 0.5, 0.0, 1.0) * pow(1.0 - angle, LINE_POWER);
+  let lobe = cos(min(angle * GLOW_SPREAD, 1.0) * HALF_PI);
+  let glow = max(globals.keyLight.w * exp(-max(depth, 0.0) / GLOW_DEPTH) - GLOW_FLOOR, 0.0) * lobe * lobe;
   let lit = face * globals.opticsRim.x + vec3f(dot(face, LUMA) * globals.opticsRim.y + globals.opticsRim.z);
   var interior = mix(face, lit, line * globals.specular.w + glow);
 
@@ -841,10 +843,10 @@ fn nativeGlass(uv: vec2f, fragCoord: vec2f, shapeCount: u32) -> vec4f {
   interior = applyGlassContent(interior, fragCoord, shapeCount, 1.0, contentOffset, contentOffset, contentOffset);
 
   // Dark hairline just outside the edge, where the rim light is weakest.
-  let side = sin(min(angle * 1.2, 1.0) * HALF_PI);
-  let hairline = clamp((depth + 0.5) * pxPerPt + 0.5, 0.0, 1.0) *
+  let side = sin(min(angle * HAIRLINE_SPREAD, 1.0) * HALF_PI);
+  let hairline = clamp((depth + HAIRLINE_WIDTH) * pxPerPt + 0.5, 0.0, 1.0) *
     mix(side * side, 1.0, globals.opticsFace.w) * clamp(globals.specular.w, 0.0, 1.0);
-  surroundings = mix(surroundings, max(min(surroundings, face) - vec3f(0.25), vec3f(0.0)), hairline);
+  surroundings = mix(surroundings, max(min(surroundings, face) - vec3f(HAIRLINE_DEPTH), vec3f(0.0)), hairline);
   return vec4f(mix(scene, mix(surroundings, clamp(interior, vec3f(0.0), vec3f(1.0)), coverage), opacity), 1.0);
 }
 
