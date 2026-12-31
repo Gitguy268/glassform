@@ -27,3 +27,11 @@ updates:
     groups:
       cargo:
         patterns: ['*']
+  - package-ecosystem: cargo
+    directory: /bindings/python
+    schedule:
+      interval: weekly
+  - package-ecosystem: gomod
+    directory: /bindings/go
+    schedule:
+      interval: weekly

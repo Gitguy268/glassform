@@ -49,6 +49,8 @@ pub struct Field {
     shapes: Vec<Packed>,
     pub optics: Optics,
     smoothing: f32,
+    /// Shapes this many pixels away change nothing.
+    far: f32,
 }
 
 type Rect = [f32; 4];
@@ -73,20 +75,23 @@ fn union_area(rects: &[Rect]) -> f32 {
 
 /// Distance estimate to the corner |x/ex|^px + |y/ey|^py = 1, and its normal.
 fn corner_sample(q: Vec2, extent: Vec2, exponent: Vec2) -> (f32, Vec2) {
-    let a = [q[0].max(0.0) / extent[0], q[1].max(0.0) / extent[1]];
+    let a = [q[0].max(1e-6) / extent[0], q[1].max(1e-6) / extent[1]];
+    let power = [a[0].powf(exponent[0]), a[1].powf(exponent[1])];
     let mean = 0.5 * (exponent[0] + exponent[1]);
-    let sum = (a[0].powf(exponent[0]) + a[1].powf(exponent[1])).max(1e-6);
+    let sum = (power[0] + power[1]).max(1e-6);
     let f = sum.powf(1.0 / mean);
-    let slope = [0, 1].map(|i| f / (mean * sum) * exponent[i] * a[i].powf(exponent[i] - 1.0) / extent[i]);
+    let slope = [0, 1].map(|i| f / (mean * sum) * exponent[i] * power[i] / a[i] / extent[i]);
     let steepness = length(slope).max(1e-6);
     ((f - 1.0) / steepness, slope.map(|s| s / steepness))
 }
 
-fn round_rect_distance(edge: Vec2, corner: &Corner) -> f32 {
+/// Exact up to `far` pixels outside the shape; further away it may be too short.
+fn round_rect_distance(edge: Vec2, corner: &Corner, far: f32) -> f32 {
     let Corner { radius, smoothing, extent, exponent } = *corner;
     let q = [edge[0] + extent[0], edge[1] + extent[1]];
-    if q[0].min(q[1]) <= 0.0 {
-        return edge[0].max(edge[1]);
+    let straight = edge[0].max(edge[1]);
+    if q[0].min(q[1]) <= 0.0 || straight > far {
+        return straight;
     }
     if smoothing[0].max(smoothing[1]) <= 0.0 {
         return length(q) - radius;
@@ -94,13 +99,15 @@ fn round_rect_distance(edge: Vec2, corner: &Corner) -> f32 {
     // Walk to the curve and measure the straight distance, so the lens keeps
     // its depth around smoothed corners.
     let mut foot = q;
-    for _ in 0..3 {
+    let mut outside = 1.0;
+    for step in 0..3 {
         let (distance, normal) = corner_sample(foot, extent, exponent);
+        if step == 0 {
+            outside = distance.signum();
+        }
         foot = [foot[0] - distance * normal[0], foot[1] - distance * normal[1]];
     }
-    let outside = (q[0] / extent[0]).powf(exponent[0]) + (q[1] / extent[1]).powf(exponent[1]) > 1.0;
-    let distance = length([q[0] - foot[0], q[1] - foot[1]]);
-    if outside { distance } else { -distance }
+    outside * length([q[0] - foot[0], q[1] - foot[1]])
 }
 
 impl Packed {
@@ -176,10 +183,10 @@ impl Packed {
         normalize([0, 1].map(|i| mix(straight[i], local[i] / self.half[i], self.fan)))
     }
 
-    fn sample(&self, pos: Vec2) -> Sample {
+    fn sample(&self, pos: Vec2, far: f32) -> Sample {
         let local = [pos[0] - self.center[0], pos[1] - self.center[1]];
         let edge = [local[0].abs() - self.half[0], local[1].abs() - self.half[1]];
-        Sample { distance: round_rect_distance(edge, &self.corner), normal: self.normal(local), submerged: self.submerged(local) }
+        Sample { distance: round_rect_distance(edge, &self.corner, far), normal: self.normal(local), submerged: self.submerged(local) }
     }
 }
 
@@ -224,7 +231,8 @@ impl Field {
             let others: Vec<Rect> = rects.iter().enumerate().filter(|(i, _)| *i != index).map(|(_, r)| *r).collect();
             shape.submersion = shape.measure_submersion(&others);
         }
-        Self { shapes: packed, optics, smoothing: spacing.max(0.0) * scale }
+        let smoothing = spacing.max(0.0) * scale;
+        Self { shapes: packed, optics, smoothing, far: 16.0 * scale + smoothing }
     }
 
     /// Bounds in pixels: left, top, right, bottom.
@@ -236,7 +244,7 @@ impl Field {
     }
 
     pub fn sample(&self, pos: Vec2) -> Sample {
-        let mut samples = self.shapes.iter().map(|shape| shape.sample(pos));
+        let mut samples = self.shapes.iter().map(|shape| shape.sample(pos, self.far));
         let first = samples.next().expect("a field has at least one shape");
         samples.fold(first, |a, b| smooth_union(a, b, self.smoothing))
     }

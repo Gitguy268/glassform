@@ -13,3 +13,11 @@ fidelity/native/build
 apps/site/dist
 demo/*/dist
 target
+bindings/java/.gradle
+bindings/java/build
+bindings/dotnet/**/bin
+bindings/dotnet/**/obj
+bindings/zig/.zig-cache
+bindings/zig/zig-out
+bindings/zig/zig-pkg
+__pycache__

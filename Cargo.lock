@@ -66,6 +66,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "glassform-ffi"
+version = "0.1.0"
+dependencies = [
+ "glassform",
+]
+
+[[package]]
 name = "glassform-fit"
 version = "0.0.0"
 dependencies = [
