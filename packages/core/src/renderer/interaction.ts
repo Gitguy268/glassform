@@ -1,4 +1,4 @@
-import { CORNER_EXPONENT_GAIN, CORNER_EXTENT_GAIN, resolveCorner } from '../corner-smoothing'
+import { resolveCorner } from '../corner-smoothing'
 import { invertMatrix, multiplyMatrices, transformPoint, type Matrix2D } from '../matrix'
 import { flattenContainerGlasses, type Container, type Glass } from '../scene'
 
@@ -48,10 +48,9 @@ function insideSmoothRoundRect(
   cornerSmoothing: number,
 ) {
   const corner = resolveCorner(halfWidth, halfHeight, radius, cornerSmoothing)
-  const term = (local: number, half: number, smoothing: number) =>
-    Math.max((Math.abs(local) - half) / (corner.radius * (1 + CORNER_EXTENT_GAIN * smoothing)) + 1, 0) **
-    (2 + CORNER_EXPONENT_GAIN * smoothing)
-  return term(localX, halfWidth, corner.smoothingX) + term(localY, halfHeight, corner.smoothingY) <= 1
+  const term = (local: number, half: number, extent: number, exponent: number) =>
+    Math.max((Math.abs(local) - half) / extent + 1, 0) ** exponent
+  return term(localX, halfWidth, corner.extentX, corner.exponentX) + term(localY, halfHeight, corner.extentY, corner.exponentY) <= 1
 }
 
 /** Converts a 2D matrix into the CSS matrix() transform syntax. */

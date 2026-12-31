@@ -74,11 +74,11 @@ export function getSurfaceProfileIndex(profile: SurfaceProfile) {
   return 2
 }
 
-const NO_OPTICS = { amount: 0, height: 0, growth: 0, cap: 0, fan: 0 }
+const NO_OPTICS = { amount: 0, height: 0, growth: 0, cap: 0, fan: 0, outerReach: 0 }
 
 /** Applies the shape's transform: strength in device pixels, depth in points on screen. */
 function scaleLens(optics: ReturnType<typeof nativeShapeOptics>, scale: number, dpr: number) {
-  return { ...optics, amount: optics.amount * scale, height: (optics.height * scale) / dpr }
+  return { ...optics, amount: optics.amount * scale, height: (optics.height * scale) / dpr, outerReach: (optics.outerReach * scale) / dpr }
 }
 
 function createDisabledSubmersionGrid(): ShapeSubmersionGrid {
@@ -193,13 +193,19 @@ export function packContainerShapes(
       halfWidth,
       inverse,
       minimumScale,
-      optics: container.optics
-        ? scaleLens(nativeShapeOptics(container.optics, Math.min(glass.width, glass.height), container), minimumScale, dpr)
-        : NO_OPTICS,
+      optics: NO_OPTICS,
       submersionCellOffset: 0,
       submersionGrid: createDisabledSubmersionGrid(),
       worldDevice,
     })
+  }
+
+  if (container.optics && packedShapes.length > 0) {
+    const sizes = packedShapes.map((shape) => Math.min(shape.halfWidth, shape.halfHeight) * 2)
+    const optics = nativeShapeOptics(container.optics, Math.max(...sizes), container, Math.min(...sizes))
+    for (const shape of packedShapes) {
+      shape.optics = scaleLens(optics, shape.minimumScale, dpr)
+    }
   }
 
   const blendSupportGatingEnabled = container.blendSupportGating.enabled && packedShapes.length > 1
@@ -323,7 +329,7 @@ export function resolveBodyBlur(container: Container, shapes: PackedShapeCpuData
     : 0
 }
 
-function opticsValues(container: Container, dpr: number) {
+function opticsValues(container: Container, dpr: number, shapes: PackedShapeCpuData[] = []) {
   const recipe = NATIVE_RECIPES[container.optics ?? 'clear']
   const [constant, luma, lumaSquared, chroma] = recipe.lift
   const tint = nativeTintMatrix(container.tint, container.optics ?? 'clear')
@@ -338,6 +344,13 @@ function opticsValues(container: Container, dpr: number) {
     },
     opticsLift: { constant, luma, lumaSquared, chroma },
     opticsRim: { gain: recipe.rim[0], luma: recipe.rim[1], offset: recipe.rim[2], spill: recipe.spill },
+    opticsGlow: { depth: recipe.glowDepth, floor: recipe.glowFloor, spread: recipe.glowSpread, lineGain: recipe.lineGain },
+    opticsEdge: {
+      outer: recipe.outer,
+      outerReach: shapes[0]?.optics.outerReach || 16,
+      hairlineFade: recipe.hairlineFade,
+      hairlineDepth: recipe.hairlineDepth,
+    },
     // The shadow mask carries the opacity per shape; 1 leaves hand-tuned shadows unchanged.
     opticsShadow: container.optics ? { base: recipe.shadowBase, growth: recipe.shadowGrowth } : { base: 1, growth: 0 },
     tintSlope: { ...rgb(tint.slope), perChannel: tint.perChannel },
@@ -441,7 +454,7 @@ export function globalsValues(
       height: container.keyLightHeight,
       colorBias: container.keyLightColorBias,
     },
-    ...opticsValues(container, dpr),
+    ...opticsValues(container, dpr, shapes),
   }
 }
 

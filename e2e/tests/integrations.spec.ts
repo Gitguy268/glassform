@@ -46,3 +46,27 @@ test('CSS tier applies the material and refracts only where the engine renders i
     expect(state.tint).toContain(`saturate(${Number(state.saturation.toFixed(3))})`)
   }
 })
+
+test('CSS tier turns solid with reduced transparency and stays still with reduced motion', async ({ page }, info) => {
+  test.skip(!info.project.name.startsWith('chromium'), 'only Chromium can emulate reduced transparency')
+  await page.goto('/e2e/pages/css.html')
+  await page.waitForFunction(() => (window as unknown as { __frames?: number }).__frames)
+  const look = () => page.evaluate(() => {
+    const layer = (name: string) => getComputedStyle(document.querySelector(`#pill [data-glassform-layer="${name}"]`)!)
+    return { filter: layer('backdrop').backdropFilter, color: layer('tint').backgroundColor }
+  })
+  const session = await page.context().newCDPSession(page)
+  const emulate = (features: Array<{ name: string; value: string }>) => session.send('Emulation.setEmulatedMedia', { features })
+
+  await emulate([{ name: 'prefers-reduced-transparency', value: 'reduce' }, { name: 'prefers-reduced-motion', value: 'reduce' }])
+  await expect.poll(look).toEqual({ filter: 'none', color: 'rgb(245, 245, 245)' })
+  await page.mouse.move(180, 130)
+  await page.mouse.down()
+  expect(await page.evaluate(() => document.querySelector<HTMLElement>('#pill')!.style.transform)).toBe('')
+  await page.mouse.up()
+
+  await emulate([])
+  await expect.poll(async () => (await look()).filter).toContain('url(')
+  await page.mouse.down()
+  expect(await page.evaluate(() => document.querySelector<HTMLElement>('#pill')!.style.transform)).toBe('scale(1.04)')
+})

@@ -44,6 +44,7 @@ export function nativeLook(material: MaterialParameters & { optics: GlassOptics 
     wideSigma: material.blur * SIGMA_PER_RADIUS,
     bodySigma: recipe.bodyBlur * SIGMA_PER_RADIUS * lens.growth,
     extend: recipe.extend,
+    bodyMix: recipe.bodyMix,
     spill: recipe.spill * lens.growth,
     face,
     tintMatrix: amount > 0 ? [...tintMatrix, 0, 0, 0, 1, 0] : null,
@@ -57,7 +58,7 @@ export function nativeLook(material: MaterialParameters & { optics: GlassOptics 
 
 /** Rim strength at distances (px) below the top edge: full on flat edges, gone where the edge turns vertical. */
 function rimStops(radius: number) {
-  return [0, 0.1, 0.3, 0.6, 1].map((t) => [radius * t, (1 - Math.acos(1 - t) / (Math.PI / 2)) ** 1.1] as const)
+  return [0, 0.1, 0.3, 0.6, 1].map((t) => [radius * t, (1 - Math.acos(1 - t) / (Math.PI / 2)) ** NATIVE_SHADING.linePower] as const)
 }
 
 const SVG_NS = 'http://www.w3.org/2000/svg'
@@ -94,7 +95,7 @@ export function writeNativeFilter(filter: SVGFilterElement, look: ReturnType<typ
     add('feBlend', { mode: look.extend > 0 ? 'lighten' : 'darken', in: near, in2: 'wide', result: 'extended' })
     mix('extended', near, NATIVE_SHADING.extendShare, 'near')
   }
-  mix('near', 'wide', look.extend === 0 ? 0.5 : 1 - NATIVE_SHADING.wideShare, 'backdrop')
+  mix('near', 'wide', look.extend === 0 ? 1 - look.bodyMix : 1 - NATIVE_SHADING.wideShare, 'backdrop')
   if (look.spill > 0) {
     blur('SourceGraphic', NATIVE_SHADING.spillSigma, 'far')
     mix('far', 'backdrop', look.spill, 'backdrop')

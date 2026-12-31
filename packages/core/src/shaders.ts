@@ -8,7 +8,7 @@ import {
   ShapeDataLayout,
   SubmersionCellDataLayout,
 } from './renderer/shader-layouts'
-import { CORNER_EXPONENT_GAIN, CORNER_EXTENT_GAIN, CORNER_REACH_GAIN } from './corner-smoothing'
+import { cornerConstants } from './corner-smoothing'
 
 const FULLSCREEN_VERTEX = /* wgsl */ `
 struct VertexOutput {
@@ -161,9 +161,7 @@ struct VertexOutput {
 // globals.sdf.x toggles that normal gate; when disabled, every pair receives
 // the full configured smoothing distance.
 const SDF_EPSILON: f32 = 0.0001;
-const CORNER_REACH_GAIN: f32 = ${CORNER_REACH_GAIN};
-const CORNER_EXTENT_GAIN: f32 = ${CORNER_EXTENT_GAIN};
-const CORNER_EXPONENT_GAIN: f32 = ${CORNER_EXPONENT_GAIN};
+${cornerConstants('wgsl')}
 const SDF_NORMAL_ANGLE_INV_PI: f32 = 0.3183098861837907;
 const SDF_SMOOTH_UNION_DEPTH: f32 = 0.25;
 const SDF_BLEND_SUPPORT_KERNEL_RADIUS: i32 = 2;
@@ -233,12 +231,13 @@ fn cornerSample(q: vec2f, extent: vec2f, exponent: vec2f) -> vec3f {
 
 // CPU hit testing uses the same outline in renderer/interaction.ts.
 fn sdSmoothRoundRect(edge: vec2f, radius: f32, smoothing: vec2f) -> f32 {
-  let extent = radius * (vec2f(1.0) + CORNER_EXTENT_GAIN * smoothing);
+  let both = smoothing.x * smoothing.y;
+  let extent = radius * (vec2f(1.0 + CORNER_EXTENT_BOTH * both) + CORNER_EXTENT_GAIN * smoothing);
   let q = edge + extent;
   if (min(q.x, q.y) <= 0.0) {
     return max(edge.x, edge.y);
   }
-  let exponent = vec2f(2.0) + CORNER_EXPONENT_GAIN * smoothing;
+  let exponent = vec2f(2.0 + CORNER_EXPONENT_BOTH * both) + CORNER_EXPONENT_GAIN * smoothing + CORNER_EXPONENT_OTHER * smoothing.yx;
   var estimate = cornerSample(q, extent, exponent);
   if (max(smoothing.x, smoothing.y) <= 0.0) {
     return estimate.x;
@@ -775,6 +774,11 @@ fn nativeSpill(uv: vec2f) -> vec3f {
   return sum / 12.0;
 }
 
+fn nativeTint(color: vec3f) -> vec3f {
+  let base = mix(vec3f(dot(color, LUMA)), color, globals.tintSlope.w);
+  return clamp(mix(color, base * globals.tintSlope.xyz + globals.tintOffset.xyz, globals.tint.a), vec3f(0.0), vec3f(1.0));
+}
+
 // The glass macOS draws, with constants measured from it (see native-glass.ts).
 // Distances are in points. Order: lens, face colour, tint, rim light, outline.
 fn nativeGlass(uv: vec2f, fragCoord: vec2f, shapeCount: u32) -> vec4f {
@@ -806,6 +810,13 @@ fn nativeGlass(uv: vec2f, fragCoord: vec2f, shapeCount: u32) -> vec4f {
     backdrop.x = nativeBackdrop(uv, offsetPx * (1.0 + dispersion), bodyMix).x;
     backdrop.z = nativeBackdrop(uv, offsetPx * (1.0 - dispersion), bodyMix).z;
   }
+  // macOS mixes in what lies just outside, in the last point before the edge.
+  let outer = globals.opticsEdge.x * clamp(1.0 - depth, 0.0, 1.0);
+  if (outer > 0.0) {
+    let v = clamp(1.0 - depth / globals.opticsEdge.y, 0.0, 1.0);
+    let outward = field.gradient * globals.opticsEdge.y * pxPerPt * (1.0 - sqrt(max(1.0 - v * v, 0.0)));
+    backdrop = mix(backdrop, sampleBackgroundSharp(uv + outward / globals.canvas.xy), outer);
+  }
   if (globals.optics.z != 0.0) {
     // Regular glass: lighten or darken by a wide blur that is not refracted.
     let wide = sampleBackgroundBlurred(uv);
@@ -827,15 +838,13 @@ fn nativeGlass(uv: vec2f, fragCoord: vec2f, shapeCount: u32) -> vec4f {
     let ring = sceneSdfSample(fragCoord - vec2f(0.0, RING_OFFSET * pxPerPt), shapeCount, globals.shape.x).distance / pxPerPt;
     face = face * (1.0 - globals.opticsFace.z * exp(-ring * ring / RING_FALLOFF));
   }
-  let tintBase = mix(vec3f(dot(face, LUMA)), face, globals.tintSlope.w);
-  face = mix(face, tintBase * globals.tintSlope.xyz + globals.tintOffset.xyz, globals.tint.a);
-  face = clamp(face, vec3f(0.0), vec3f(1.0));
+  face = nativeTint(clamp(face, vec3f(0.0), vec3f(1.0)));
 
   // Rim light from above and below: a bright line on the edge and a glow inside it.
   let angle = acos(clamp(abs(field.gradient.y), 0.0, 1.0)) / HALF_PI;
-  let line = LINE_GAIN * clamp((LINE_WIDTH - depth) * pxPerPt + 0.5, 0.0, 1.0) * pow(1.0 - angle, LINE_POWER);
-  let lobe = cos(min(angle * GLOW_SPREAD, 1.0) * HALF_PI);
-  let glow = max(globals.keyLight.w * exp(-max(depth, 0.0) / GLOW_DEPTH) - GLOW_FLOOR, 0.0) * lobe * lobe;
+  let line = globals.opticsGlow.w * clamp((LINE_WIDTH - depth) * pxPerPt + 0.5, 0.0, 1.0) * pow(1.0 - angle, LINE_POWER);
+  let lobe = cos(min(angle * globals.opticsGlow.z, 1.0) * HALF_PI);
+  let glow = max(globals.keyLight.w * exp(-max(depth, 0.0) / globals.opticsGlow.x) - globals.opticsGlow.y, 0.0) * lobe * lobe;
   let lit = face * globals.opticsRim.x + vec3f(dot(face, LUMA) * globals.opticsRim.y + globals.opticsRim.z);
   var interior = mix(face, lit, line * globals.specular.w + glow);
 
@@ -844,9 +853,12 @@ fn nativeGlass(uv: vec2f, fragCoord: vec2f, shapeCount: u32) -> vec4f {
 
   // Dark hairline just outside the edge, where the rim light is weakest.
   let side = sin(min(angle * HAIRLINE_SPREAD, 1.0) * HALF_PI);
-  let hairline = clamp((depth + HAIRLINE_WIDTH) * pxPerPt + 0.5, 0.0, 1.0) *
-    mix(side * side, 1.0, globals.opticsFace.w) * clamp(globals.specular.w, 0.0, 1.0);
-  surroundings = mix(surroundings, max(min(surroundings, face) - vec3f(HAIRLINE_DEPTH), vec3f(0.0)), hairline);
+  let strength = mix(side * side, 1.0, globals.opticsFace.w) * clamp(globals.specular.w, 0.0, 1.0);
+  var hairline = mix(surroundings, max(surroundings * (1.0 - globals.opticsEdge.z) - vec3f(globals.opticsEdge.w), vec3f(0.0)), strength);
+  if (globals.optics.z >= 0.0) {
+    hairline = nativeTint(hairline); // The tint covers it too, except on dark glass.
+  }
+  surroundings = mix(surroundings, hairline, clamp((depth + HAIRLINE_WIDTH) * pxPerPt + 0.5, 0.0, 1.0));
   return vec4f(mix(scene, mix(surroundings, clamp(interior, vec3f(0.0), vec3f(1.0)), coverage), opacity), 1.0);
 }
 

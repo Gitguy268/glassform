@@ -4,7 +4,9 @@ Liquid glass over ordinary page content: text, scrolling lists, video. No canvas
 
 It draws the same macOS recipe as the GPU renderer. In Chromium one SVG filter does nearly all of it: the lens, the blur layers, the face curve and the tint, with `corner-shape` for continuous corners. Firefox and Safari parse `backdrop-filter: url()` but do not render it, so they get stacked blur and colour filters, the rim light and the shadow, without the lens.
 
-Against 41 captures of SwiftUI glass it scores a mean ΔE2000 of 1.47 with the SVG filter and 3.16 without (the GPU renderer scores 0.57).
+Against 41 captures of SwiftUI glass it scores a mean ΔE2000 of 1.32 with the SVG filter and 3.15 without (the GPU renderer scores 0.50).
+
+With `prefers-reduced-transparency` a surface turns solid and keeps its rim and shadow, and with `prefers-reduced-motion` a press no longer makes it bounce.
 
 ## Install
 

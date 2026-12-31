@@ -31,8 +31,17 @@ type NativeRecipe = {
   lift: readonly [number, number, number, number]
   /** Rim colour matrix: gain * face + luma * L + offset. */
   rim: readonly [number, number, number]
-  /** Dark hairline around the edge: share left where the rim light is strongest. */
+  /** Share of an outward refraction in the last point before the edge. */
+  outer: number
+  /** Rim line strength, and the glow inside it: depth in points, cut-off and spread along the edge. */
+  lineGain: number
+  glowDepth: number
+  glowFloor: number
+  glowSpread: number
+  /** Dark hairline around the edge: share left where the rim light is strongest, then colour = backdrop * (1 - fade) - depth. */
   hairlineBase: number
+  hairlineFade: number
+  hairlineDepth: number
   /** Soft inner ring shadow, and the drop shadow's opacity (base, growth from 64 to 160 pt). */
   ring: number
   shadowBase: number
@@ -43,7 +52,6 @@ const REGULAR = {
   amountPerSize: 0.5,
   heightPerSize: 0.25,
   bodyBlur: 9,
-  bodyMix: 0,
   rim: [1.1757, -0.2645, 0.147],
   ring: 0.02,
   shadowBase: 0.04,
@@ -55,11 +63,19 @@ export const NATIVE_RECIPES: Record<GlassOptics, NativeRecipe> = {
     extend: 1,
     fill: 0.2,
     chromaBoost: 1.6,
-    capGain: 0.65,
+    capGain: 0.66,
     capDrop: 0,
-    spill: 0.196,
+    bodyMix: 0.1,
+    spill: 0.232,
     lift: [-0.215, 0.614, -0.376, 0.033],
-    hairlineBase: 0.33,
+    outer: 0.85,
+    lineGain: 0.99,
+    glowDepth: 1.88,
+    glowFloor: 0,
+    glowSpread: 1.92,
+    hairlineBase: 0.29,
+    hairlineFade: 0.08,
+    hairlineDepth: 0.206,
     shadowGrowth: 0.36,
   },
   'regular-dark': {
@@ -67,11 +83,19 @@ export const NATIVE_RECIPES: Record<GlassOptics, NativeRecipe> = {
     extend: -1,
     fill: 0,
     chromaBoost: 1,
-    capGain: 0.892,
+    bodyMix: 0.076,
+    capGain: 0.88,
     capDrop: 0.25,
-    spill: 0.113,
+    spill: 0.123,
     lift: [0.0166, -0.154, 0.214, 0.008],
+    outer: 0.88,
+    lineGain: 1.08,
+    glowDepth: 2.56,
+    glowFloor: 0.03,
+    glowSpread: 1.77,
     hairlineBase: 0,
+    hairlineFade: 0.5,
+    hairlineDepth: 0.076,
     shadowGrowth: 0.56,
   },
   clear: {
@@ -87,7 +111,14 @@ export const NATIVE_RECIPES: Record<GlassOptics, NativeRecipe> = {
     spill: 0,
     lift: [0, 0, 0, 0],
     rim: [1.3333, -0.0675, 0.2],
+    outer: 0.02,
+    lineGain: 1.135,
+    glowDepth: 2.34,
+    glowFloor: 0.017,
+    glowSpread: 1.89,
     hairlineBase: 0,
+    hairlineFade: 0.045,
+    hairlineDepth: 0.24,
     ring: 0,
     shadowBase: 0,
     shadowGrowth: 0,
@@ -103,24 +134,18 @@ export const NATIVE_SHADING = {
   sharpBlur: 0.25,
   spillSigma: 55,
   /** Share of the lighten/darken result, then of the wide blur itself. */
-  extendShare: 0.9,
-  wideShare: 0.5,
-  capPower: 1.15,
+  extendShare: 0.88,
+  wideShare: 0.488,
+  capPower: 1.12,
   /** Inner ring shadow: how far it is lowered, and its falloff (2 sigma squared). */
-  ringOffset: 8,
-  ringFalloff: 72,
-  /** Rim line: strength, width in points and falloff along the edge. */
-  lineGain: 1.1,
+  ringOffset: 10,
+  ringFalloff: 38,
+  /** Rim line: width in points and falloff along the edge. */
   lineWidth: 0.75,
-  linePower: 1.1,
-  /** Glow inside the rim: depth in points, cut-off and spread along the edge. */
-  glowDepth: 2.4,
-  glowFloor: 0.017,
-  glowSpread: 1.4516,
-  /** Dark hairline outside the edge: spread along the edge, width in points, strength. */
-  hairlineSpread: 1.2,
+  linePower: 1.5,
+  /** Dark hairline outside the edge: spread along the edge and width in points. */
+  hairlineSpread: 0.77,
   hairlineWidth: 0.5,
-  hairlineDepth: 0.25,
 } as const
 
 /** `sharpBlur` as `SHARP_BLUR`, declared for one shader language. */
@@ -142,17 +167,23 @@ export type NativeLimits = {
   faceMaxLuma: number
 }
 
-/** Size laws for one shape: lens strength and depth in points, growth 0..1, luma cap strength, direction fan. */
-export function nativeShapeOptics(optics: GlassOptics, size: number, limits: NativeLimits) {
+/**
+ * Size laws: lens strength and depth in points, growth 0..1, luma cap strength, direction fan.
+ * `size` is the short side. Shapes in one container share these: the lens
+ * follows the smallest shape, brightness and spill the largest.
+ */
+export function nativeShapeOptics(optics: GlassOptics, size: number, limits: NativeLimits, smallest = size) {
   const recipe = NATIVE_RECIPES[optics]
   const maxLuma = limits.faceMaxLuma - recipe.capDrop * clamp01((size - 64) / 40)
   return {
-    amount: Math.min(recipe.amountPerSize * size, limits.thickness) * limits.displacementFactor,
-    height: Math.min(recipe.heightPerSize * size, limits.bezelWidth),
+    amount: Math.min(recipe.amountPerSize * smallest, limits.thickness) * limits.displacementFactor,
+    height: Math.min(recipe.heightPerSize * smallest, limits.bezelWidth),
     growth: recipe.extend === 0 ? 0 : clamp01((size - 64) / 96),
     cap: Math.max(1 - maxLuma, 0) * recipe.capGain,
     /** How far the lens and light direction turns from the edge normal to the line from the centre. */
     fan: recipe.extend !== 0 && size > 64 ? 0.5 : 0,
+    /** Strength of the outward refraction at the edge, in points. */
+    outerReach: Math.max(smallest / 4, 16),
   }
 }
 

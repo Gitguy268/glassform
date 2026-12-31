@@ -39,6 +39,13 @@ pub struct Recipe {
     pub black_level: f32,
     pub face_max_luma: f32,
     pub glow: f32,
+    pub glow_depth: f32,
+    pub glow_floor: f32,
+    pub glow_spread: f32,
+    pub line_gain: f32,
+    pub outer: f32,
+    pub hairline_fade: f32,
+    pub hairline_depth: f32,
     pub shadow_opacity: f32,
     pub shadow_offset: f32,
     pub shadow_blur: f32,
@@ -54,15 +61,10 @@ pub struct Shading {
     pub cap_power: f32,
     pub ring_offset: f32,
     pub ring_falloff: f32,
-    pub line_gain: f32,
     pub line_width: f32,
     pub line_power: f32,
-    pub glow_depth: f32,
-    pub glow_floor: f32,
-    pub glow_spread: f32,
     pub hairline_spread: f32,
     pub hairline_width: f32,
-    pub hairline_depth: f32,
 }
 
 /// Lens strength and depth in points, growth 0..1, luma cap and direction fan of one shape.
@@ -73,18 +75,22 @@ pub struct Optics {
     pub growth: f32,
     pub cap: f32,
     pub fan: f32,
+    /// Strength of the outward refraction at the edge, in points.
+    pub outer_reach: f32,
 }
 
 impl Recipe {
-    pub fn optics(&self, size: f32) -> Optics {
+    /// Optics of a group of shapes. Its lens fits the smallest one; brightness and spill follow the largest.
+    pub fn optics(&self, smallest: f32, size: f32) -> Optics {
         let max_luma = self.face_max_luma - self.cap_drop * ((size - 64.0) / 40.0).clamp(0.0, 1.0);
         let regular = self.extend != 0.0;
         Optics {
-            amount: (self.amount_per_size * size).min(self.max_amount),
-            height: (self.height_per_size * size).min(self.max_height),
+            amount: (self.amount_per_size * smallest).min(self.max_amount),
+            height: (self.height_per_size * smallest).min(self.max_height),
             growth: if regular { ((size - 64.0) / 96.0).clamp(0.0, 1.0) } else { 0.0 },
             cap: (1.0 - max_luma).max(0.0) * self.cap_gain,
             fan: if regular && size > 64.0 { 0.5 } else { 0.0 },
+            outer_reach: (smallest / 4.0).max(16.0),
         }
     }
 
@@ -142,8 +148,25 @@ pub fn tint_matrix(tint: [f32; 3], dark: bool) -> Tint {
     Tint { slope: [0, 1, 2].map(|i| white[i] - black[i]), offset: black, per_channel: false }
 }
 
-/// Radius that fits the shape, and how far each axis is smoothed (0 = arc, 1 = Apple's corner).
-pub fn resolve_corner(half: [f32; 2], radius: f32, smoothing: f32) -> (f32, [f32; 2]) {
+/// A corner drawn as `|x/ex|^px + |y/ey|^py = 1`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Corner {
+    pub radius: f32,
+    /// How far each axis is smoothed: 0 = arc, 1 = Apple's corner.
+    pub smoothing: [f32; 2],
+    pub extent: [f32; 2],
+    pub exponent: [f32; 2],
+}
+
+/// The corner that fits a shape, from its half size.
+pub fn resolve_corner(half: [f32; 2], radius: f32, smoothing: f32) -> Corner {
     let radius = radius.min(half[0]).min(half[1]).max(0.001);
-    (radius, half.map(|h| (smoothing.clamp(0.0, 1.0) / 0.6).min((h / radius - 1.0).max(0.0) / CORNER_REACH_GAIN)))
+    let smoothing = half.map(|h| (smoothing.clamp(0.0, 1.0) / 0.6).min((h / radius - 1.0).max(0.0) / CORNER_REACH_GAIN));
+    let both = smoothing[0] * smoothing[1];
+    Corner {
+        radius,
+        smoothing,
+        extent: smoothing.map(|own| radius * (1.0 + CORNER_EXTENT_GAIN * own + CORNER_EXTENT_BOTH * both)),
+        exponent: [0, 1].map(|i| 2.0 + CORNER_EXPONENT_GAIN * smoothing[i] + CORNER_EXPONENT_BOTH * both + CORNER_EXPONENT_OTHER * smoothing[1 - i]),
+    }
 }

@@ -1,0 +1,12 @@
+[package]
+name = "glassform-fit"
+version = "0.0.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+description = "Finds where the recipe differs from native glass, and tunes it"
+
+[dependencies]
+png = "0.18"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

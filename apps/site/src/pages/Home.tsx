@@ -145,7 +145,7 @@ export default function Home() {
           <div className="card"><h3>Any backdrop</h3><p>Live DOM (Chromium), images, video, canvases, DOM snapshots, Three.js and React Three Fiber scenes.</p></div>
           <div className="card"><h3>Interactive</h3><p>Glass shapes are hit-tested and fire pointer events; content on the glass stays real, clickable DOM.</p></div>
           <div className="card"><h3>Layout engine</h3><p>SwiftUI-like stacks, frames and padding with springs, renderer-agnostic.</p></div>
-          <div className="card"><h3>Measured</h3><p>A SwiftUI app renders the same 41 scenes natively. The GPU backends differ from it by a mean ΔE2000 of 0.57.</p></div>
+          <div className="card"><h3>Measured</h3><p>A SwiftUI app renders the same 41 scenes natively. The GPU backends differ from it by a mean ΔE2000 of 0.50.</p></div>
         </div>
 
         <h2>Install</h2>

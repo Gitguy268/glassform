@@ -1,7 +1,7 @@
 //! Signed distance to a group of shapes that melt together, as in
 //! `packages/core/src/shaders.ts` (liquid-dom's smooth union, MIT).
-use crate::laws::{Optics, Recipe, mix, resolve_corner};
-use crate::recipe::{CORNER_EXPONENT_GAIN, CORNER_EXTENT_GAIN, CORNER_REACH_GAIN};
+use crate::laws::{Corner, Optics, Recipe, mix, resolve_corner};
+use crate::recipe::CORNER_REACH_GAIN;
 use crate::scene::Shape;
 
 const EPSILON: f32 = 1e-4;
@@ -29,26 +29,25 @@ fn smoothstep(value: f32) -> f32 {
 struct Packed {
     center: Vec2,
     half: Vec2,
-    radius: f32,
-    smoothing: Vec2,
-    optics: Optics,
+    corner: Corner,
+    fan: f32,
     columns: usize,
     rows: usize,
     /// How much of each cell other shapes cover.
     submersion: Vec<f32>,
 }
 
-/// Distance in pixels, direction of the edge, and the optics blended between shapes.
+/// Distance in pixels and direction of the edge.
 #[derive(Clone, Copy)]
 pub struct Sample {
     pub distance: f32,
     pub normal: Vec2,
-    pub optics: Optics,
     submerged: f32,
 }
 
 pub struct Field {
     shapes: Vec<Packed>,
+    pub optics: Optics,
     smoothing: f32,
 }
 
@@ -83,8 +82,8 @@ fn corner_sample(q: Vec2, extent: Vec2, exponent: Vec2) -> (f32, Vec2) {
     ((f - 1.0) / steepness, slope.map(|s| s / steepness))
 }
 
-fn round_rect_distance(edge: Vec2, radius: f32, smoothing: Vec2) -> f32 {
-    let extent = smoothing.map(|s| radius * (1.0 + CORNER_EXTENT_GAIN * s));
+fn round_rect_distance(edge: Vec2, corner: &Corner) -> f32 {
+    let Corner { radius, smoothing, extent, exponent } = *corner;
     let q = [edge[0] + extent[0], edge[1] + extent[1]];
     if q[0].min(q[1]) <= 0.0 {
         return edge[0].max(edge[1]);
@@ -92,7 +91,6 @@ fn round_rect_distance(edge: Vec2, radius: f32, smoothing: Vec2) -> f32 {
     if smoothing[0].max(smoothing[1]) <= 0.0 {
         return length(q) - radius;
     }
-    let exponent = smoothing.map(|s| 2.0 + CORNER_EXPONENT_GAIN * s);
     // Walk to the curve and measure the straight distance, so the lens keeps
     // its depth around smoothed corners.
     let mut foot = q;
@@ -106,16 +104,15 @@ fn round_rect_distance(edge: Vec2, radius: f32, smoothing: Vec2) -> f32 {
 }
 
 impl Packed {
-    fn new(shape: &Shape, recipe: &Recipe, scale: f32) -> Self {
+    fn new(shape: &Shape, optics: &Optics, scale: f32) -> Self {
         let half = [shape.w / 2.0, shape.h / 2.0];
-        let (radius, smoothing) = resolve_corner(half, shape.corner_radius(), shape.smoothing.unwrap_or(0.6));
+        let corner = resolve_corner(half.map(|h| h * scale), shape.corner_radius() * scale, shape.smoothing.unwrap_or(0.6));
         let cells = |length: f32| (length / CELL_SIZE).ceil().clamp(1.0, 12.0) as usize;
         Self {
             center: [(shape.x + half[0]) * scale, (shape.y + half[1]) * scale],
             half: half.map(|h| h * scale),
-            radius: radius * scale,
-            smoothing,
-            optics: recipe.optics(shape.w.min(shape.h)),
+            corner,
+            fan: optics.fan,
             columns: cells(shape.w),
             rows: cells(shape.h),
             submersion: Vec::new(),
@@ -166,7 +163,7 @@ impl Packed {
     /// from the centre on large regular glass.
     fn normal(&self, local: Vec2) -> Vec2 {
         let side = local.map(|v| if v >= 0.0 { 1.0 } else { -1.0 });
-        let reach = self.radius * (1.0 + CORNER_REACH_GAIN * self.smoothing[0].min(self.smoothing[1]));
+        let reach = self.corner.radius * (1.0 + CORNER_REACH_GAIN * self.corner.smoothing[0].min(self.corner.smoothing[1]));
         let q = [0, 1].map(|i| local[i].abs() - self.half[i] + reach);
         let straight = if q[0].min(q[1]) > 0.0 {
             let n = normalize(q.map(|v| v.max(EPSILON)));
@@ -176,18 +173,13 @@ impl Packed {
         } else {
             [0.0, side[1]]
         };
-        normalize([0, 1].map(|i| mix(straight[i], local[i] / self.half[i], self.optics.fan)))
+        normalize([0, 1].map(|i| mix(straight[i], local[i] / self.half[i], self.fan)))
     }
 
     fn sample(&self, pos: Vec2) -> Sample {
         let local = [pos[0] - self.center[0], pos[1] - self.center[1]];
         let edge = [local[0].abs() - self.half[0], local[1].abs() - self.half[1]];
-        Sample {
-            distance: round_rect_distance(edge, self.radius, self.smoothing),
-            normal: self.normal(local),
-            optics: self.optics,
-            submerged: self.submerged(local),
-        }
+        Sample { distance: round_rect_distance(edge, &self.corner), normal: self.normal(local), submerged: self.submerged(local) }
     }
 }
 
@@ -218,26 +210,21 @@ fn smooth_union(a: Sample, b: Sample, smoothing: f32) -> Sample {
     Sample {
         distance: a.distance.min(b.distance) - k * 0.25 * remapped * remapped,
         normal: normalize([blend(a.normal[0], b.normal[0]), blend(a.normal[1], b.normal[1])]),
-        optics: Optics {
-            amount: blend(a.optics.amount, b.optics.amount),
-            height: blend(a.optics.height, b.optics.height),
-            growth: blend(a.optics.growth, b.optics.growth),
-            cap: blend(a.optics.cap, b.optics.cap),
-            fan: 0.0,
-        },
         submerged,
     }
 }
 
 impl Field {
     pub fn new(shapes: &[&Shape], recipe: &Recipe, spacing: f32, scale: f32) -> Self {
-        let mut packed: Vec<Packed> = shapes.iter().map(|shape| Packed::new(shape, recipe, scale)).collect();
+        let sizes = shapes.iter().map(|shape| shape.w.min(shape.h));
+        let optics = recipe.optics(sizes.clone().fold(f32::MAX, f32::min), sizes.fold(0.0, f32::max));
+        let mut packed: Vec<Packed> = shapes.iter().map(|shape| Packed::new(shape, &optics, scale)).collect();
         let rects: Vec<Rect> = packed.iter().map(Packed::rect).collect();
         for (index, shape) in packed.iter_mut().enumerate() {
             let others: Vec<Rect> = rects.iter().enumerate().filter(|(i, _)| *i != index).map(|(_, r)| *r).collect();
             shape.submersion = shape.measure_submersion(&others);
         }
-        Self { shapes: packed, smoothing: spacing.max(0.0) * scale }
+        Self { shapes: packed, optics, smoothing: spacing.max(0.0) * scale }
     }
 
     /// Bounds in pixels: left, top, right, bottom.
@@ -246,11 +233,6 @@ impl Field {
             .iter()
             .map(Packed::rect)
             .fold([f32::MAX, f32::MAX, f32::MIN, f32::MIN], |a, r| [a[0].min(r[0]), a[1].min(r[1]), a[2].max(r[2]), a[3].max(r[3])])
-    }
-
-    /// Growth of the largest shape.
-    pub fn growth(&self) -> f32 {
-        self.shapes.iter().map(|shape| shape.optics.growth).fold(0.0, f32::max)
     }
 
     pub fn sample(&self, pos: Vec2) -> Sample {

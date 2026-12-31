@@ -31,6 +31,8 @@ export const GlobalsLayout = structLayout({
   opticsFace: vec4('fill', 'chroma', 'ring', 'hairlineBase'),
   opticsLift: vec4('constant', 'luma', 'lumaSquared', 'chroma'),
   opticsRim: vec4('gain', 'luma', 'offset', 'spill'),
+  opticsGlow: vec4('depth', 'floor', 'spread', 'lineGain'),
+  opticsEdge: vec4('outer', 'outerReach', 'hairlineFade', 'hairlineDepth'),
   opticsShadow: vec4('base', 'growth'),
   tintSlope: vec4('r', 'g', 'b', 'perChannel'),
   tintOffset: vec4('r', 'g', 'b'),

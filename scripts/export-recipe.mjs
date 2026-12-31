@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import {
-  CORNER_EXPONENT_GAIN, CORNER_EXTENT_GAIN, CORNER_REACH_GAIN, NATIVE_RECIPES, NATIVE_SHADING, NATIVE_TINT,
+  CORNER_EXPONENT_BOTH, CORNER_EXPONENT_GAIN, CORNER_EXPONENT_OTHER, CORNER_EXTENT_BOTH, CORNER_EXTENT_GAIN, CORNER_REACH_GAIN, NATIVE_RECIPES, NATIVE_SHADING, NATIVE_TINT,
   nativeFace, nativeShapeOptics, nativeTintMatrix, parseColor, resolveCorner, resolveMaterial,
 } from '../packages/core/dist/index.js'
 
@@ -28,14 +28,17 @@ const recipes = Object.fromEntries(Object.entries(NATIVE_RECIPES).map(([name, re
     shadowOpacity: m.shadowColor.a, shadowOffset: m.shadowOffsetY, shadowBlur: m.shadowBlur,
   }]
 }))
-const corner = { reachGain: CORNER_REACH_GAIN, extentGain: CORNER_EXTENT_GAIN, exponentGain: CORNER_EXPONENT_GAIN }
+const corner = {
+  reachGain: CORNER_REACH_GAIN, extentGain: CORNER_EXTENT_GAIN, extentBoth: CORNER_EXTENT_BOTH,
+  exponentGain: CORNER_EXPONENT_GAIN, exponentBoth: CORNER_EXPONENT_BOTH, exponentOther: CORNER_EXPONENT_OTHER,
+}
 
 const LUMAS = [0, 0.1, 0.25, 0.5, 0.75, 1]
 const vectors = {
-  shapes: Object.keys(recipes).flatMap((optics) => [24, 44, 64, 68, 100, 160, 240].map((size) => {
+  shapes: Object.keys(recipes).flatMap((optics) => [[24, 24], [44, 44], [64, 64], [68, 68], [100, 40], [160, 160], [240, 90]].map(([size, smallest]) => {
     const face = nativeFace(optics, size, MATERIALS[optics])
     return {
-      optics, size, ...nativeShapeOptics(optics, size, MATERIALS[optics]),
+      optics, size, smallest, ...nativeShapeOptics(optics, size, MATERIALS[optics], smallest),
       level: LUMAS.map(face.level), chroma: LUMAS.map(face.chroma),
     }
   })),

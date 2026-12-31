@@ -17,8 +17,16 @@ fn laws_match_the_typescript_source() {
             _ => style.clear,
         };
         let what = format!("{} {}", case["optics"], case["size"]);
-        let optics = recipe.optics(case["size"].as_f64().unwrap() as f32);
-        for (actual, key) in [(optics.amount, "amount"), (optics.height, "height"), (optics.growth, "growth"), (optics.cap, "cap"), (optics.fan, "fan")] {
+        let size = case["size"].as_f64().unwrap() as f32;
+        let optics = recipe.optics(case["smallest"].as_f64().unwrap() as f32, size);
+        for (actual, key) in [
+            (optics.amount, "amount"),
+            (optics.height, "height"),
+            (optics.growth, "growth"),
+            (optics.cap, "cap"),
+            (optics.fan, "fan"),
+            (optics.outer_reach, "outerReach"),
+        ] {
             close(actual, &case[key], &format!("{what} {key}"));
         }
         for (index, luma) in vectors["lumas"].as_array().unwrap().iter().enumerate() {
@@ -38,10 +46,12 @@ fn laws_match_the_typescript_source() {
     }
     for case in vectors["corners"].as_array().unwrap() {
         let number = |key: &str| case[key].as_f64().unwrap() as f32;
-        let (radius, smoothing) = resolve_corner([number("halfWidth"), number("halfHeight")], number("cornerRadius"), number("cornerSmoothing"));
-        close(radius, &case["radius"], "radius");
-        close(smoothing[0], &case["smoothingX"], "smoothingX");
-        close(smoothing[1], &case["smoothingY"], "smoothingY");
+        let corner = resolve_corner([number("halfWidth"), number("halfHeight")], number("cornerRadius"), number("cornerSmoothing"));
+        close(corner.radius, &case["radius"], "radius");
+        for (pair, name) in [(corner.smoothing, "smoothing"), (corner.extent, "extent"), (corner.exponent, "exponent")] {
+            close(pair[0], &case[format!("{name}X")], name);
+            close(pair[1], &case[format!("{name}Y")], name);
+        }
     }
 }
 

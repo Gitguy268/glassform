@@ -61,6 +61,12 @@ All engines: SSIM 0.941, ΔE 2.10, 70.5 % under ΔE 2 (before: 0.741 / 6.67). TI
 2. Run `pnpm e2e`, rebuild site, recapture media (scripts/capture-media.mjs).
 3. Publish: gh repo create Gitguy268/glassform --public (topics, description, homepage), push (gh credential helper), enable Pages (workflow), Vercel deploy (--archive=tgz), rolling release via ~/rolling-release (kind web, pages ["Pages","pages.yml"]), portfolio card (check.mjs count +1).
 
+## Better fit (2026-12-31)
+- `fidelity/make-fit-scenes.mjs` writes 432 random scenes; `fidelity/fit` maps the error and tunes the numbers with the Rust engine. 89 scenes are held back: SSIM 0.9858 -> 0.9916, dE 0.750 -> 0.606, edge dE 2.94 -> 1.89. The 41 scenes: 0.992 / 0.50 on every GPU engine, CSS tier 0.965 / 1.32.
+- New in the formula: a group shares its optics (lens from the smallest shape, brightness and spill from the largest); regular glass mixes in an outward refraction in the last point before the edge; the tint covers the hairline except on dark glass; glow, line and hairline numbers differ per variant; corners are fitted to SwiftUI's own paths.
+- Tried without gain: a softer or shifted edge, a blur share that changes with depth, a 2x lens map in the CSS tier. `fill`, the clear blur share and `sharpBlur` stay at their old values, because tuning them made two of the 41 scenes worse.
+- The numbers in the laws below are from the first fit; `native-glass.ts` has the current ones.
+
 ## Native model rebuild (2026-12-17, branch `native-model`)
 - The November captures were taken from an **inactive window**: no rim light, heavy blur, no visible lens. The 0.941 score measured the wrong look. The old renderer scores SSIM 0.842 / dE 6.86 on the active captures.
 - `fidelity/native/capture.sh` captures its own windows through `SCShareableContent.currentProcess` (no Screen Recording permission) and makes every window report itself active. `--inactive` on the app gives the old look. Two runs give byte-identical PNGs.

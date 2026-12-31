@@ -2,7 +2,11 @@
 
 ## Unreleased
 
-- Regular and clear glass now follow the recipe macOS uses for active windows: size-dependent lens, layered blur, face curve, rim light, tint matrix, shadow and continuous corners. Mean ΔE2000 against SwiftUI is 0.57 (was 6.86 against the same captures), SSIM 0.988 (was 0.842).
+- `crates/glassform`: a Rust engine and command that draw the same glass onto images.
+- Regular and clear glass now follow the recipe macOS uses for active windows: size-dependent lens, layered blur, face curve, rim light, tint matrix, shadow and continuous corners. Mean ΔE2000 against SwiftUI is 0.50 (was 6.86 against the same captures), SSIM 0.992 (was 0.842).
+- The recipe is tuned on 343 more captures and checked on 89 others. The rim, the hairline and the corner outline follow macOS more closely, and shapes in one container share a lens that fits the smallest.
+- The CSS tier turns solid with `prefers-reduced-transparency` and does not bounce with `prefers-reduced-motion`.
+- Fixed: the CSS tier's lens strength depended on where the pixels of its lens map fell.
 - The old reference captures showed an inactive window. They are replaced by 41 captures of active windows, taken without Screen Recording permission.
 - `optics` on `Container` and `GlassContainer` selects the recipe; `null` keeps the hand-tunable lens.
 - The CSS tier uses the same recipe, through one SVG filter in Chromium, and `corner-shape` where it exists.
