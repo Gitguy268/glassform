@@ -6,6 +6,8 @@ Draws Apple-style liquid glass onto RGBA pixels: one function, one header.
 
 Every release has the library: `glassform-c-macos.tar.gz`, `glassform-c-linux-x64.tar.gz`, `glassform-c-linux-arm64.tar.gz` and `glassform-c-windows-x64.zip` on the [latest release](https://github.com/Gitguy268/glassform/releases/tag/latest). With Rust you can also build it yourself: `cargo build --release -p glassform-ffi`.
 
+The static library on Windows also needs `ws2_32`, `userenv`, `ntdll`, `bcrypt` and `synchronization`.
+
 With CMake (and Rust) the project builds it for you:
 
 ```cmake
