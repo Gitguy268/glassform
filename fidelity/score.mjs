@@ -2,7 +2,8 @@
 //   node fidelity/score.mjs [--engines chromium-webgpu,chromium-webgl2,chromium-css,chromium-css-blur,chromium-css-classes,firefox,webkit] [--scenes id,id] [--params json]
 //   node fidelity/score.mjs --images rust=fidelity/out/rust,python=folder
 // --images scores PNGs that another renderer drew of the same scenes; scenes
-// without a PNG are left out. Writes fidelity/out/<engine>/<scene>.png,
+// without a PNG are left out, and --min-ssim 0.95 fails when one of these
+// renderers scores lower. Writes fidelity/out/<engine>/<scene>.png,
 // fidelity/out/report.html and, for runs over every scene, the engine's entry
 // in fidelity/report.json (summary, committed).
 import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -84,6 +85,7 @@ async function main() {
       results[name].scenes[spec.id] = compare(readPng(path), readPng(`${root}native-captures/${spec.id}.png`), sceneMask(spec))
     }
     summarize(name, 'images')
+    if (args['min-ssim'] && !(results[name].mean?.ssim >= Number(args['min-ssim']))) process.exitCode = 1
   }
   // Engines are independent, so they run side by side.
   await Promise.all(browsers.map(async (engineName) => {

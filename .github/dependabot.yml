@@ -35,3 +35,11 @@ updates:
     directory: /bindings/go
     schedule:
       interval: weekly
+  - package-ecosystem: cargo
+    directory: /crates/glassform-bevy
+    schedule:
+      interval: weekly
+  - package-ecosystem: gradle
+    directory: /ports/compose
+    schedule:
+      interval: weekly

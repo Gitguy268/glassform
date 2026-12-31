@@ -1,0 +1,19 @@
+name: glassform
+description: Apple-style liquid glass for Flutter, drawn with a fragment shader over whatever is behind it.
+version: 0.1.0
+repository: https://github.com/Gitguy268/glassform
+publish_to: none
+
+environment:
+  sdk: ^3.8.0
+  flutter: ">=3.35.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  shaders:
+    - shaders/regular_light.frag
+    - shaders/regular_dark.frag
+    - shaders/clear.frag

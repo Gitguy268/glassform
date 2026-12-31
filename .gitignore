@@ -22,3 +22,15 @@ bindings/zig/zig-out
 bindings/zig/zig-pkg
 __pycache__
 e2e/pages/frameworks
+.build
+ports/compose/.gradle
+ports/compose/.kotlin
+ports/compose/**/build
+crates/glassform-bevy/target
+.dart_tool
+pubspec.lock
+ports/flutter/**/build
+.flutter-plugins-dependencies
+.godot
+*.gd.uid
+*.gdshader.uid

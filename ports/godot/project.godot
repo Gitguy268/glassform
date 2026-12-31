@@ -1,0 +1,8 @@
+config_version=5
+
+[application]
+config/name="glassform"
+config/features=PackedStringArray("4.5")
+
+[editor_plugins]
+enabled=PackedStringArray("res://addons/glassform/plugin.cfg")

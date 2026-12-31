@@ -1,0 +1,16 @@
+name: glassform_example
+description: Liquid glass over a picture.
+publish_to: none
+
+environment:
+  sdk: ^3.8.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  glassform:
+    path: ..
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
