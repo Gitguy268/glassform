@@ -1,0 +1,56 @@
+{
+  "name": "@glassform/solid",
+  "version": "0.1.0",
+  "description": "Liquid glass for Solid, as a ref. Works with Solid 1 and 2.",
+  "keywords": [
+    "solid",
+    "solidjs",
+    "liquid-glass",
+    "glassmorphism"
+  ],
+  "homepage": "https://gitguy268.github.io/glassform/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Gitguy268/glassform.git",
+    "directory": "packages/solid"
+  },
+  "bugs": {
+    "url": "https://github.com/Gitguy268/glassform/issues"
+  },
+  "author": "Lucas Van De Weerd",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@glassform/css": "workspace:*"
+  },
+  "peerDependencies": {
+    "solid-js": ">=1.8"
+  },
+  "devDependencies": {
+    "@solidjs/web": "^2.0.6",
+    "solid-js": "^2.0.6",
+    "solid-js-1": "npm:solid-js@^1.9.21",
+    "tsup": "^9.0.0",
+    "typescript": "~6.0.3"
+  }
+}

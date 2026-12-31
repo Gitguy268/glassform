@@ -2,12 +2,14 @@
 <meta charset="utf-8">
 <title>Fidelity scene</title>
 <style>html,body{margin:0;background:#000} canvas{width:360px;height:240px}</style>
+<link rel="stylesheet" href="/packages/css/glass.css">
 <script src="./importmap.js"></script>
 <script type="module">
 // Renders scenes from fidelity/scenes.json with glassform for comparison
 // against native SwiftUI captures. window.__show(id, params) swaps the scene
 // without reloading and resolves once a few frames have rendered.
-// ?backend=css shows the CSS tier instead of the canvas.
+// ?backend=css shows the CSS tier instead of the canvas, and with &classes=1
+// the classes of glass.css.
 import { Container, Glass, Html, Renderer, Scene, resolveMaterial } from '@glassform/core'
 import { glass } from '@glassform/css'
 const query = new URLSearchParams(location.search)
@@ -56,6 +58,12 @@ window.__show = async (id, params = {}) => {
       const element = document.createElement('div')
       element.style.cssText = `position:absolute;left:${shape.x}px;top:${shape.y}px;width:${shape.w}px;height:${shape.h}px`
       document.body.append(element)
+      if (query.has('classes')) {
+        element.className = shape.variant === 'clear' ? 'glass-clear' : `glass-${spec.appearance}`
+        element.style.borderRadius = `${shape.shape === 'rect' ? shape.radius : Math.min(shape.w, shape.h) / 2}px`
+        if (shape.tint) element.style.setProperty('--glass-tint', shape.tint)
+        return element
+      }
       glass(element, {
         variant: shape.variant, tint: shape.tint, appearance: spec.appearance, params,
         cornerRadius: shape.shape === 'rect' ? shape.radius : 'capsule',

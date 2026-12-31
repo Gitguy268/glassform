@@ -26,7 +26,8 @@
   "type": "module",
   "sideEffects": [
     "**/element.js",
-    "**/element.cjs"
+    "**/element.cjs",
+    "**/*.css"
   ],
   "main": "./dist/index.cjs",
   "module": "./dist/index.js",
@@ -41,10 +42,12 @@
       "types": "./dist/element.d.ts",
       "import": "./dist/element.js",
       "require": "./dist/element.cjs"
-    }
+    },
+    "./glass.css": "./glass.css"
   },
   "files": [
     "dist",
+    "glass.css",
     "LICENSE",
     "README.md"
   ],

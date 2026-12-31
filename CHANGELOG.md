@@ -4,6 +4,9 @@
 
 - `crates/glassform`: a Rust engine and command that draw the same glass onto images.
 - `bindings`: the Rust engine for C, C++, Python, Go, C#, Java, Ruby, PHP and Zig. The rolling release has the C library and Python wheels.
+- `@glassform/vue`, `svelte`, `solid` and `angular`: glass over ordinary page content as a component, directive, attachment or ref.
+- `@glassform/tailwind` and `@glassform/css/glass.css`: glass as plain CSS classes, without JavaScript and without the lens.
+- `glass()` handles have `replace()`. `GlassSurface` for React now drops an option that you stop passing.
 - Regular and clear glass now follow the recipe macOS uses for active windows: size-dependent lens, layered blur, face curve, rim light, tint matrix, shadow and continuous corners. Mean ΔE2000 against SwiftUI is 0.50 (was 6.86 against the same captures), SSIM 0.992 (was 0.842).
 - The recipe is tuned on 343 more captures and checked on 89 others. The rim, the hairline and the corner outline follow macOS more closely, and shapes in one container share a lens that fits the smallest.
 - The CSS tier turns solid with `prefers-reduced-transparency` and does not bounce with `prefers-reduced-motion`.

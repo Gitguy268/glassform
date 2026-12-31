@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>glass.css and Tailwind classes</title>
+<style>
+  html,body{margin:0}
+  body{width:400px;height:280px;overflow:hidden;background:url(/fidelity/backgrounds/stripes.png) 0 0/400px 280px}
+  div{width:150px;height:60px;border-radius:30px}
+  #static{margin:20px}
+  #placed{left:210px;top:20px}
+  #tinted{position:absolute;left:20px;top:110px;--glass-tint:#0a84ff80}
+  #clear{position:absolute;left:210px;top:110px}
+  #light{position:absolute;left:20px;top:200px}
+  #dark{position:absolute;left:210px;top:200px}
+</style>
+<script>
+  const tailwind = new URLSearchParams(location.search).get('css') === 'tailwind'
+  document.write(`<link rel="stylesheet" href="${tailwind ? 'frameworks/tailwind.css' : '/packages/css/glass.css'}">`)
+</script>
+<style>.absolute{position:absolute}</style>
+<div id="static" class="glass"></div>
+<div id="placed" class="absolute glass"></div>
+<div id="tinted" class="glass"></div>
+<div id="clear" class="glass-clear"></div>
+<div id="light" class="glass-light"></div>
+<div id="dark" class="glass-dark"></div>

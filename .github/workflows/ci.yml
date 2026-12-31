@@ -29,7 +29,7 @@ jobs:
         run: node scripts/export-recipe.mjs --check
       - name: Type check
         run: |
-          for p in core css react three r3f; do (cd packages/$p && npx tsc --noEmit -p .); done
+          for p in core css react vue solid three r3f; do (cd packages/$p && npx tsc --noEmit -p .); done
       - name: Unit tests
         run: pnpm test
       - name: Build site

@@ -34,7 +34,10 @@ export type CssGlassHandle = {
   readonly element: HTMLElement
   /** Whether SVG refraction is active. */
   readonly refracting: boolean
+  /** Changes some options and keeps the others. */
   update(options: CssGlassOptions): void
+  /** Changes all options: the ones left out go back to their defaults. */
+  replace(options: CssGlassOptions): void
   destroy(): void
 }
 
@@ -432,19 +435,20 @@ export function glass(element: HTMLElement, options: CssGlassOptions = {}): CssG
   media?.addEventListener?.('change', onScheme)
   transparency?.addEventListener?.('change', apply)
 
-  apply()
-  syncInteractive()
+  const replace = (next: CssGlassOptions) => {
+    current = { ...next }
+    apply()
+    syncInteractive()
+  }
+  replace(current)
 
   return {
     element,
     get refracting() {
       return refracting
     },
-    update(next: CssGlassOptions) {
-      current = { ...current, ...next }
-      apply()
-      syncInteractive()
-    },
+    update: (next: CssGlassOptions) => replace({ ...current, ...next }),
+    replace,
     destroy() {
       resizeObserver?.disconnect()
       media?.removeEventListener?.('change', onScheme)

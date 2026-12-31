@@ -1,0 +1,46 @@
+{
+  "name": "@glassform/tailwind",
+  "version": "0.1.0",
+  "description": "Liquid glass utilities for Tailwind CSS 4.",
+  "keywords": [
+    "tailwindcss",
+    "liquid-glass",
+    "glassmorphism"
+  ],
+  "homepage": "https://gitguy268.github.io/glassform/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Gitguy268/glassform.git",
+    "directory": "packages/tailwind"
+  },
+  "bugs": {
+    "url": "https://github.com/Gitguy268/glassform/issues"
+  },
+  "author": "Lucas Van De Weerd",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "style": "./index.css",
+  "exports": {
+    ".": {
+      "style": "./index.css",
+      "default": "./index.css"
+    },
+    "./index.css": "./index.css"
+  },
+  "files": [
+    "index.css",
+    "LICENSE",
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "peerDependencies": {
+    "tailwindcss": ">=4.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/cli": "^4.3.5",
+    "tailwindcss": "^4.3.5"
+  }
+}

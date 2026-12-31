@@ -1,5 +1,5 @@
 // Scores glassform against native SwiftUI captures.
-//   node fidelity/score.mjs [--engines chromium-webgpu,chromium-webgl2,chromium-css,chromium-css-blur,firefox,webkit] [--scenes id,id] [--params json]
+//   node fidelity/score.mjs [--engines chromium-webgpu,chromium-webgl2,chromium-css,chromium-css-blur,chromium-css-classes,firefox,webkit] [--scenes id,id] [--params json]
 //   node fidelity/score.mjs --images rust=fidelity/out/rust,python=folder
 // --images scores PNGs that another renderer drew of the same scenes; scenes
 // without a PNG are left out. Writes fidelity/out/<engine>/<scene>.png,
@@ -23,6 +23,7 @@ export const ENGINES = {
   'chromium-webgl2': { type: chromium, args: ['--use-angle=metal'], backend: 'webgl2' },
   'chromium-css': { type: chromium, args: ['--use-angle=metal'], backend: 'css' },
   'chromium-css-blur': { type: chromium, args: ['--use-angle=metal'], backend: 'css&refraction=none' },
+  'chromium-css-classes': { type: chromium, args: ['--use-angle=metal'], backend: 'css&classes=1' },
   firefox: { type: firefox, args: [], backend: 'auto' },
   webkit: { type: webkit, args: [], backend: 'auto' },
 }

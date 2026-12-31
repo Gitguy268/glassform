@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Framework packages</title>
+<style>
+  html,body{margin:0}
+  body{width:400px;height:280px;overflow:hidden;font:15px -apple-system,system-ui,sans-serif;background:url(/fidelity/backgrounds/stripes.png) 0 0/400px 280px}
+  #pill{position:absolute;left:70px;top:60px;width:220px;height:68px;border:0;border-radius:34px;background:none}
+  #chip{position:absolute;left:70px;top:180px;width:120px;height:44px;border-radius:22px}
+</style>
+<div id="app"></div>
+<script type="module">
+window.clicks = 0
+await import(`./frameworks/${new URLSearchParams(location.search).get('name')}.js`)
+</script>

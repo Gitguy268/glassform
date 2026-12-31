@@ -47,12 +47,12 @@ export function GlassSurface({
       handleRef.current?.destroy()
       handleRef.current = null
     }
-    // Recreated only on mount; option changes go through update() below.
+    // Recreated only on mount; option changes go through replace() below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   useEffect(() => {
-    handleRef.current?.update(JSON.parse(optionsKey) as CssGlassOptions)
+    handleRef.current?.replace(JSON.parse(optionsKey) as CssGlassOptions)
   }, [optionsKey])
 
   return createElement(

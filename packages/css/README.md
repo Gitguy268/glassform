@@ -42,7 +42,20 @@ handle.refracting         // true where SVG refraction is active
 handle.destroy()
 ```
 
-In React, use `GlassSurface` from `@glassform/react`.
+`update()` changes some options and keeps the others; `replace()` puts the ones you leave out back to their defaults.
+
+React, Vue, Svelte, Solid and Angular have their own packages: `@glassform/react`, `vue`, `svelte`, `solid` and `angular`.
+
+### Without JavaScript
+
+```html
+<link rel="stylesheet" href="node_modules/@glassform/css/glass.css">
+
+<nav class="glass" style="border-radius: 24px">Menu</nav>
+<button class="glass-clear" style="border-radius: 24px; --glass-tint: #0a84ff80">Play</button>
+```
+
+`glass` follows the colour scheme, `glass-light` and `glass-dark` do not, and `glass-clear` is the clear variant. These classes have no lens, look like a 64 px control at every size, and use `::before` and `::after`. They score SSIM 0.902 and a mean ΔE2000 of 3.42. For Tailwind there is `@glassform/tailwind`.
 
 ## Notes
 
