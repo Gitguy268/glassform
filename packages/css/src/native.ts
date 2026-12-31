@@ -1,9 +1,8 @@
-import { NATIVE_RECIPES, nativeFace, nativeShapeOptics, nativeTintMatrix, type GlassOptics, type MaterialParameters } from '@glassform/core'
+import { NATIVE_RECIPES, NATIVE_SHADING, nativeFace, nativeShapeOptics, nativeTintMatrix, type GlassOptics, type MaterialParameters } from '@glassform/core'
 
 const LUMA = [0.2126, 0.7152, 0.0722]
 // Blur radii in @glassform/core are about 2.2 standard deviations.
 const SIGMA_PER_RADIUS = 0.45
-const SPILL_SIGMA = 55
 const CURVE_STEPS = 32
 // Lands on a whole 8-bit level.
 const OFFSET = 128 / 255
@@ -93,11 +92,11 @@ export function writeNativeFilter(filter: SVGFilterElement, look: ReturnType<typ
     const near = look.bodySigma > 0 ? 'body' : 'near'
     blur('SourceGraphic', look.wideSigma, 'wide')
     add('feBlend', { mode: look.extend > 0 ? 'lighten' : 'darken', in: near, in2: 'wide', result: 'extended' })
-    mix('extended', near, 0.9, 'near')
+    mix('extended', near, NATIVE_SHADING.extendShare, 'near')
   }
-  mix('near', 'wide', 0.5, 'backdrop')
+  mix('near', 'wide', look.extend === 0 ? 0.5 : 1 - NATIVE_SHADING.wideShare, 'backdrop')
   if (look.spill > 0) {
-    blur('SourceGraphic', SPILL_SIGMA, 'far')
+    blur('SourceGraphic', NATIVE_SHADING.spillSigma, 'far')
     mix('far', 'backdrop', look.spill, 'backdrop')
   }
 

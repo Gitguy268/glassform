@@ -12,3 +12,4 @@ fidelity/native/build
 .env.*
 apps/site/dist
 demo/*/dist
+target

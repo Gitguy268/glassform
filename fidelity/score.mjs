@@ -1,8 +1,12 @@
 // Scores glassform against native SwiftUI captures.
 //   node fidelity/score.mjs [--engines chromium-webgpu,chromium-webgl2,chromium-css,chromium-css-blur,firefox,webkit] [--scenes id,id] [--params json]
-// Writes fidelity/out/<engine>/<scene>.png, fidelity/out/report.html and
-// fidelity/report.json (summary, committed).
-import { mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs'
+//   node fidelity/score.mjs --images rust=fidelity/out/rust,python=folder
+// --images scores PNGs that another renderer drew of the same scenes; scenes
+// without a PNG are left out. Writes fidelity/out/<engine>/<scene>.png,
+// fidelity/out/report.html and, for runs over every scene, the engine's entry
+// in fidelity/report.json (summary, committed).
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { chromium, firefox, webkit } from '@playwright/test'
 import { PNG } from 'pngjs'
 import { startServer } from '../e2e/serve.mjs'
@@ -55,12 +59,33 @@ export async function renderScene(page, id, params = {}) {
 async function main() {
   const { scenes } = JSON.parse(readFileSync(`${root}scenes.json`, 'utf8'))
   const selected = args.scenes ? scenes.filter((s) => args.scenes.split(',').includes(s.id)) : scenes
-  const engines = (args.engines ?? Object.keys(ENGINES).join(',')).split(',')
+  const images = Object.fromEntries((args.images?.split(',') ?? []).map((pair) => pair.split('=')))
+  const browsers = args.engines?.split(',') ?? (args.images ? [] : Object.keys(ENGINES))
+  const engines = [...browsers, ...Object.keys(images)]
   const params = args.params ? JSON.parse(args.params) : {}
   const server = await startServer(5199)
   const results = {}
+  const summarize = (engineName, backend) => {
+    const values = Object.values(results[engineName].scenes)
+    if (values.length) {
+      const mean = (key) => values.reduce((sum, value) => sum + value[key], 0) / values.length
+      results[engineName].mean = { ssim: mean('ssim'), meanDeltaE: mean('meanDeltaE'), under2: mean('under2') }
+    }
+    console.log(engineName, backend, `${values.length} scenes`, results[engineName].mean ?? '(nothing to compare)')
+  }
+  for (const [name, folder] of Object.entries(images)) {
+    results[name] = { backend: 'images', scenes: {} }
+    for (const spec of selected) {
+      const path = `${folder}/${spec.id}.png`
+      if (!existsSync(path)) continue
+      mkdirSync(`${root}out/${name}`, { recursive: true })
+      if (resolve(path) !== resolve(`${root}out/${name}/${spec.id}.png`)) copyFileSync(path, `${root}out/${name}/${spec.id}.png`)
+      results[name].scenes[spec.id] = compare(readPng(path), readPng(`${root}native-captures/${spec.id}.png`), sceneMask(spec))
+    }
+    summarize(name, 'images')
+  }
   // Engines are independent, so they run side by side.
-  await Promise.all(engines.map(async (engineName) => {
+  await Promise.all(browsers.map(async (engineName) => {
     const { browser, page, backend } = await openEngine(engineName)
     mkdirSync(`${root}out/${engineName}`, { recursive: true })
     results[engineName] = { backend, scenes: {} }
@@ -73,18 +98,14 @@ async function main() {
       results[engineName].scenes[spec.id] = compare(image, native, sceneMask(spec))
     }
     await browser.close()
-    const values = Object.values(results[engineName].scenes)
-    if (values.length) {
-      results[engineName].mean = {
-        ssim: values.reduce((a, v) => a + v.ssim, 0) / values.length,
-        meanDeltaE: values.reduce((a, v) => a + v.meanDeltaE, 0) / values.length,
-        under2: values.reduce((a, v) => a + v.under2, 0) / values.length,
-      }
-    }
-    console.log(engineName, backend, results[engineName].mean ?? '(no native captures)')
+    summarize(engineName, backend)
   }))
   server.close()
-  writeFileSync(`${root}report.json`, JSON.stringify({ date: new Date().toISOString().slice(0, 10), results }, null, 2) + '\n')
+  if (selected.length === scenes.length && !args.params) {
+    const previous = JSON.parse(readFileSync(`${root}report.json`, 'utf8'))
+    const report = { date: new Date().toISOString().slice(0, 10), results: { ...previous.results, ...results } }
+    writeFileSync(`${root}report.json`, JSON.stringify(report, null, 2) + '\n')
+  }
   const rows = selected.map((spec) => `<tr><td>${spec.id}</td><td><img src="../native-captures/${spec.id}.png"></td>${engines.map((e) => {
     const r = results[e].scenes[spec.id]
     return `<td><img src="${e}/${spec.id}.png"><br>${r ? `SSIM ${r.ssim.toFixed(4)} · ΔE ${r.meanDeltaE.toFixed(2)}` : ''}</td>`

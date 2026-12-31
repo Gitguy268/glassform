@@ -94,6 +94,44 @@ export const NATIVE_RECIPES: Record<GlassOptics, NativeRecipe> = {
   },
 }
 
+/**
+ * Numbers of the drawing steps that are the same for every recipe. The WGSL and
+ * GLSL shaders and the ports in other languages are generated from these.
+ */
+export const NATIVE_SHADING = {
+  /** Side of the four-tap blur of the sharp layer, and the spill's Gaussian sigma, in points. */
+  sharpBlur: 0.25,
+  spillSigma: 55,
+  /** Share of the lighten/darken result, then of the wide blur itself. */
+  extendShare: 0.9,
+  wideShare: 0.5,
+  capPower: 1.15,
+  /** Inner ring shadow: how far it is lowered, and its falloff (2 sigma squared). */
+  ringOffset: 8,
+  ringFalloff: 72,
+  /** Rim line: strength, width in points and falloff along the edge. */
+  lineGain: 1.1,
+  lineWidth: 0.75,
+  linePower: 1.1,
+  /** Glow inside the rim: depth in points, cut-off and spread along the edge. */
+  glowDepth: 2.4,
+  glowFloor: 0.017,
+  glowSpread: 1.4516,
+  /** Dark hairline outside the edge: spread along the edge, width in points, strength. */
+  hairlineSpread: 1.2,
+  hairlineWidth: 0.5,
+  hairlineDepth: 0.25,
+} as const
+
+/** `sharpBlur` as `SHARP_BLUR`, declared for one shader language. */
+export function shadingConstants(language: 'wgsl' | 'glsl') {
+  return Object.entries(NATIVE_SHADING).map(([key, value]) => {
+    const name = key.replace(/[A-Z]/g, '_$&').toUpperCase()
+    const number = Number.isInteger(value) ? `${value}.0` : String(value)
+    return language === 'wgsl' ? `const ${name}: f32 = ${number};` : `const float ${name} = ${number};`
+  }).join('\n')
+}
+
 /** Container fields the size laws read. */
 export type NativeLimits = {
   /** Largest lens strength in points (60 on macOS). */
@@ -131,7 +169,7 @@ export function nativeFace(
   const limits = { thickness: 0, bezelWidth: 0, displacementFactor: 0, faceMaxLuma: face.faceMaxLuma }
   const { cap, growth } = nativeShapeOptics(optics, size, limits)
   const range = face.whiteLevel - face.blackLevel
-  const keep = (luma: number) => 1 - cap * luma ** 1.15
+  const keep = (luma: number) => 1 - cap * luma ** NATIVE_SHADING.capPower
   const level = (luma: number) => {
     const curve = (face.blackLevel + luma * range) * keep(luma)
     const filled = curve + fill * (1 - curve)
@@ -149,7 +187,7 @@ export function nativeFace(
 // hue 0: the largest and smallest channel, in thousandths. Rows are HSV
 // saturation 1/8..1, columns HSV value 0.5..1 in steps of 1/8. Sampled from the
 // vibrantColorMatrix filter; regular light and clear map white to the tint itself.
-const TINT: Record<string, number[][]> = {
+export const NATIVE_TINT = {
   lightBlackMax: [[270, 349, 457, 636, 1000], [275, 354, 481, 688, 1000], [279, 350, 483, 688, 1000], [283, 352, 468, 662, 990], [288, 358, 442, 620, 892], [292, 363, 436, 567, 795], [297, 369, 443, 517, 697], [301, 374, 449, 525, 600]],
   lightBlackMin: [[228, 270, 286, 232, -111], [190, 225, 212, 122, -132], [153, 188, 163, 64, -110], [115, 144, 128, 33, -89], [78, 97, 104, 18, -66], [40, 50, 60, 12, -44], [2, 3, 4, 4, -22], [0, 0, 0, 0, 0]],
   darkBlackMax: [[490, 611, 735, 861, 1000], [490, 613, 738, 865, 1000], [491, 615, 741, 868, 1001], [491, 613, 743, 871, 1002], [492, 611, 745, 873, 1003], [492, 611, 739, 874, 1004], [492, 612, 735, 873, 1005], [493, 612, 735, 859, 1006]],
@@ -190,10 +228,10 @@ export function nativeTintMatrix(tint: RgbaColor, optics: GlassOptics) {
   }
   const dark = optics === 'regular-dark'
   const black = dark
-    ? ends(TINT.darkBlackMax, TINT.darkBlackMin, max * (0.985 - 0.495 * saturation))
-    : ends(TINT.lightBlackMax, TINT.lightBlackMin, max * (0.53 - 0.264 * saturation))
+    ? ends(NATIVE_TINT.darkBlackMax, NATIVE_TINT.darkBlackMin, max * (0.985 - 0.495 * saturation))
+    : ends(NATIVE_TINT.lightBlackMax, NATIVE_TINT.lightBlackMin, max * (0.53 - 0.264 * saturation))
   const white = dark
-    ? ends(TINT.darkWhiteMax, TINT.darkWhiteMin, max * (1.14 - 0.568 * saturation))
+    ? ends(NATIVE_TINT.darkWhiteMax, NATIVE_TINT.darkWhiteMin, max * (1.14 - 0.568 * saturation))
     : channels
   return { slope: white.map((w, i) => w - black[i]), offset: black, perChannel: 0 }
 }
