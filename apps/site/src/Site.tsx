@@ -8,6 +8,7 @@ const pages: Array<{ id: string; label: string; Component: ComponentType }> = [
   { id: 'playground', label: 'Playground', Component: lazy(() => import('./pages/Playground')) },
   { id: 'web', label: 'Web pages', Component: lazy(() => import('./pages/WebPages')) },
   { id: '3d', label: '3D', Component: lazy(() => import('./pages/ThreeD')) },
+  { id: 'languages', label: 'Languages', Component: lazy(() => import('./pages/Languages')) },
   { id: 'fidelity', label: 'Fidelity', Component: lazy(() => import('./pages/Fidelity')) },
   { id: 'docs', label: 'Docs', Component: lazy(() => import('./pages/Docs')) },
 ]

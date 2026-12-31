@@ -4,6 +4,7 @@
 
 ## Docs
 - [Docs](https://gitguy268.github.io/glassform/#/docs): packages, backends per browser, React, plain JS, Three.js, R3F and CSS usage, limits
+- [Languages](https://gitguy268.github.io/glassform/#/languages): install and usage examples for every language, framework and toolkit below
 - [Fidelity](https://gitguy268.github.io/glassform/#/fidelity): how glassform is measured against native SwiftUI glass
 - [Source](https://github.com/Gitguy268/glassform)
 
@@ -14,3 +15,10 @@
 - @glassform/three: ThreeGlassRenderer
 - @glassform/r3f: LiquidGlassR3F.Root / Render / Scene
 - @glassform/layout: layout engine
+- @glassform/vue, svelte, solid, angular: glass over page content
+- @glassform/tailwind, @glassform/css/glass.css: CSS classes without JavaScript
+
+## Outside the browser
+- crates/glassform: Rust engine and command that draw glass onto an image
+- bindings/{c,python,go,dotnet,java,ruby,php,zig}: the same engine from other languages, with the same JSON scene
+- ports/{swift,compose,flutter,godot}, crates/glassform-bevy: live glass in apps and games

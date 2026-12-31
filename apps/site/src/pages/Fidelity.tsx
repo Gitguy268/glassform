@@ -15,6 +15,40 @@ const ENGINE_LABELS: Record<string, string> = {
   'chromium-css-blur': 'CSS tier without refraction',
   firefox: 'Firefox · WebGL2',
   webkit: 'Safari (WebKit)',
+  'chromium-css-classes': 'CSS classes and Tailwind',
+}
+
+const PORT_LABELS: Record<string, string> = {
+  rust: 'Rust, and the languages that call it',
+  swift: 'SwiftUI before macOS 26',
+  compose: 'Compose on the desktop',
+  'compose-android': 'Compose for Android, shader run on the desktop',
+  flutter: 'Flutter',
+  godot: 'Godot',
+  bevy: 'Bevy',
+}
+
+function Scores({ report, labels, first }: { report: Report; labels: Record<string, string>; first: string }) {
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead><tr><th>{first}</th><th>Mean SSIM</th><th>Mean ΔE2000</th><th>Pixels under ΔE 2</th></tr></thead>
+        <tbody>
+          {Object.entries(labels).map(([name, label]) => {
+            const mean = report.engines[name]?.mean
+            return mean && (
+              <tr key={name}>
+                <td>{label}</td>
+                <td>{mean.ssim.toFixed(4)}</td>
+                <td>{mean.meanDeltaE.toFixed(2)}</td>
+                <td>{(mean.under2 * 100).toFixed(1)} %</td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
+  )
 }
 
 export default function Fidelity() {
@@ -30,7 +64,7 @@ export default function Fidelity() {
     <div className="page">
       <h1>How close is it to native?</h1>
       <p className="lede">
-        “Identical to Apple’s glass” is a claim you can only make with a measurement, so glassform measures. A small SwiftUI app renders fixed scenes with
+        “Identical to Apple’s glass” is a claim you can only make with a measurement, so glassform measures. A small SwiftUI app renders fixed scenes with{' '}
         <code>.glassEffect()</code> in an active macOS window and captures them. The web renders the same scenes, and every backend is scored inside the glass area
         (plus a 24 px halo) with SSIM and CIEDE2000 colour difference.
       </p>
@@ -45,29 +79,19 @@ export default function Fidelity() {
       {report && report !== 'missing' && (
         <>
           <p className="muted">Report from {report.date}{report.macOS ? `, native captures on macOS ${report.macOS}` : ''}.</p>
-          <div className="table-wrap">
-            <table>
-              <thead><tr><th>Engine</th><th>Backend</th><th>Mean SSIM</th><th>Mean ΔE2000</th><th>Pixels under ΔE 2</th></tr></thead>
-              <tbody>
-                {Object.entries(report.engines).map(([engine, r]) => (
-                  <tr key={engine}>
-                    <td>{ENGINE_LABELS[engine] ?? engine}</td>
-                    <td>{r.backend}</td>
-                    <td>{r.mean ? r.mean.ssim.toFixed(4) : '–'}</td>
-                    <td>{r.mean ? r.mean.meanDeltaE.toFixed(2) : '–'}</td>
-                    <td>{r.mean ? `${(r.mean.under2 * 100).toFixed(1)} %` : '–'}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <h2>In the browser</h2>
+          <Scores report={report} labels={ENGINE_LABELS} first="Engine" />
+          <h2>Languages, apps and games</h2>
+          <Scores report={report} labels={PORT_LABELS} first="Renderer" />
+          <p className="muted">The app and game renderers draw one shape per element, so their score leaves out the scene with melting shapes. All were
+            drawn on a Mac; none has run on a phone.</p>
           <h2>Scenes</h2>
           <div className="fid-grid">
             {report.scenes.map((scene) => (
               <figure key={scene.id}>
                 <img src={`./fidelity/native/${scene.id}.webp`} alt={`Native SwiftUI glass: ${scene.id}`} loading="lazy" />
                 <img src={`./fidelity/web/${scene.id}.webp`} alt={`glassform: ${scene.id}`} loading="lazy" />
-                <figcaption>{scene.id}<br />{Object.entries(scene.scores).map(([e, s]) => `${ENGINE_LABELS[e] ?? e}: ${s.ssim.toFixed(3)}`).join(' · ')}</figcaption>
+                <figcaption>{scene.id}<br />{Object.entries(ENGINE_LABELS).filter(([e]) => scene.scores[e]).map(([e, label]) => `${label}: ${scene.scores[e].ssim.toFixed(3)}`).join(' · ')}</figcaption>
               </figure>
             ))}
           </div>
