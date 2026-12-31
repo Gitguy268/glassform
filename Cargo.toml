@@ -2,7 +2,7 @@
 resolver = "3"
 members = ["crates/glassform", "crates/glassform-ffi", "fidelity/fit"]
 # Built by maturin, which passes the linker flags a Python module needs.
-exclude = ["bindings/python"]
+exclude = ["bindings/python", "crates/glassform-bevy"]
 
 [workspace.package]
 version = "0.1.0"

@@ -193,6 +193,299 @@ ${[
 }
 `)
 
+// Shaders for the app toolkits: a head with the numbers of one recipe, then spec/glass.frag
+const source = (name) => readFileSync(`${root}spec/${name}.frag`, 'utf8').replace(/^\/\/ (Liquid|and the|scripts|every|have|The head|  )[\s\S]*?\n\n/, '')
+const BODY = source('glass')
+const TAPS = source('blur')
+const glslNumber = (value) => (Number.isInteger(value) ? `${value}.0` : String(value))
+const upper = (key) => snake(key).toUpperCase()
+const TINT_TABLES = { tintBlackMax: 'BlackMax', tintBlackMin: 'BlackMin', tintWhiteMax: 'WhiteMax', tintWhiteMin: 'WhiteMin' }
+const shaderHead = (optics) => {
+  const { lift, rim, ...recipe } = recipes[optics]
+  const dark = optics === 'regular-dark'
+  const constants = {
+    ...Object.fromEntries(Object.entries({ ...recipe, ...NATIVE_SHADING }).map(([key, value]) => [upper(key), value])),
+    ...Object.fromEntries(Object.entries(corner).map(([key, value]) => [`CORNER_${upper(key)}`, value])),
+    LIFT_A: lift[0], LIFT_B: lift[1], LIFT_C: lift[2], LIFT_CHROMA: lift[3],
+    RIM_GAIN: rim[0], RIM_LUMA: rim[1], RIM_OFFSET: rim[2],
+    DARK: dark ? 1 : 0, TINT_BLACK: dark ? 0.985 : 0.53, TINT_BLACK_FALL: dark ? 0.495 : 0.264,
+    HALF_PI: 1.57079633,
+  }
+  const tables = Object.entries(TINT_TABLES).map(([name, key]) => {
+    const table = NATIVE_TINT[`${dark ? 'dark' : 'light'}${key}`]
+    // Weights instead of an array: not every shader language can index one with a variable.
+    const sum = table?.map((row, index) => (
+      `max(1.0 - abs(row - ${index}.0), 0.0) * (dot(vec4(${row.slice(0, 4).map(glslNumber).join(', ')}), column) + ${glslNumber(row[4])} * last)`
+    ))
+    return `float ${name}(vec4 column, float last, float row) {\n  return ${sum?.join('\n    + ') ?? '0.0'};\n}\n`
+  })
+  return `${Object.entries(constants).map(([key, value]) => `const float ${key} = ${glslNumber(value)};`).join('\n')}\n\n${tables.join('\n')}`
+}
+const HEADS = Object.fromEntries(Object.keys(recipes).map((optics) => [optics, shaderHead(optics)]))
+// Blur radii in the recipe are about 2.2 standard deviations.
+const blurSigma = (radius) => Number((radius * 0.45).toFixed(4))
+const camel = (name) => name.replace(/-./g, (match) => match[1].toUpperCase())
+
+// Metal has no global textures, so everything lives in a struct.
+const metal = (text) => text.replace(/\bvec([234])\b/g, 'float$1').replace(/^const float/gm, 'constant float')
+const METAL_BODY = `struct GlassUniforms {
+  float4 rect;
+  float4 tint;
+  float2 origin;
+  float radius;
+  float smoothing;
+  float scale;
+};
+
+struct Glass {
+  float4 u_rect;
+  float4 u_tint;
+  float u_radius;
+  float u_smoothing;
+  float u_scale;
+  float2 size;
+  texture2d<float> scene;
+  texture2d<float> body;
+  texture2d<float> wide;
+
+  float3 at(texture2d<float> image, float2 p) {
+    constexpr sampler linear(filter::linear, address::clamp_to_edge);
+    return image.sample(linear, p / size).rgb;
+  }
+  float3 sceneAt(float2 p) { return at(scene, p); }
+  float3 bodyAt(float2 p) { return at(body, p); }
+  float3 wideAt(float2 p) { return at(wide, p); }
+  // Two rings of six taps in the wide blur.
+  float3 spillAt(float2 p) {
+    float3 sum = float3(0.0);
+    for (int i = 0; i < 12; i++) {
+      float angle = float(i) * HALF_PI / 3.0;
+      sum += wideAt(p + (i % 2 == 0 ? 0.75 : 1.77) * SPILL_SIGMA * u_scale * float2(cos(angle), sin(angle)));
+    }
+    return sum / 12.0;
+  }
+
+${indent(metal(BODY), 2)}};
+
+vertex float4 glassVertex(uint id [[vertex_id]]) {
+  return float4(id == 1 ? 3.0 : -1.0, id == 2 ? 3.0 : -1.0, 0.0, 1.0);
+}
+
+fragment float4 glassFragment(float4 position [[position]], constant GlassUniforms &u [[buffer(0)]],
+    texture2d<float> scene [[texture(0)]], texture2d<float> body [[texture(1)]], texture2d<float> wide [[texture(2)]]) {
+  Glass glass = { u.rect, u.tint, u.radius, u.smoothing, u.scale, float2(scene.get_width(), scene.get_height()), scene, body, wide };
+  return glass.glass(position.xy + u.origin);
+}
+`
+const NOTE_SHADER = NOTE.replace('packages/core/src/native-glass.ts', 'spec/glass.frag and the recipe in @glassform/core')
+emit('ports/swift/Sources/Glassform/Shaders.swift', `// ${NOTE_SHADER}
+
+enum Shaders {
+${Object.entries(HEADS).map(([name, head]) => `  static let ${camel(name)} = """\n${indent(metal(head), 4)}    """`).join('\n')}
+${Object.entries(recipes).map(([name, recipe]) => `  /// Sigma of the body and the wide blur in points.
+  static let ${camel(name)}Blur: (Float, Float) = (${blurSigma(recipe.bodyBlur)}, ${blurSigma(recipe.blur)})`).join('\n')}
+  static let body = """
+${indent(METAL_BODY, 4)}    """
+}
+`)
+
+// Skia's shader language, for Compose on the desktop and on Android
+const kotlinLook = (name) => `    ${camel(name)[0].toUpperCase()}${camel(name).slice(1)}(${blurSigma(recipes[name].bodyBlur)}f, ${blurSigma(recipes[name].blur)}f, ${camel(name)}Head)`
+emit('ports/compose/common/Shaders.kt', `// ${NOTE_SHADER}
+package io.github.gitguy268.glassform
+
+/** One recipe: sigma of the body and the wide blur in dp, and the numbers for the shader. */
+internal enum class Recipe(val bodySigma: Float, val wideSigma: Float, val head: String) {
+${Object.keys(HEADS).map(kotlinLook).join(',\n')},
+}
+
+${Object.entries(HEADS).map(([name, head]) => `private const val ${camel(name)}Head = """\n${head}"""`).join('\n\n')}
+
+internal const val UNIFORMS = """
+uniform shader scene;
+uniform vec4 u_rect;
+uniform vec4 u_tint;
+uniform vec4 u_bounds;
+uniform float u_radius;
+uniform float u_smoothing;
+uniform float u_scale;
+
+// Outside the picture its edge goes on; at the edge a blur is partly transparent.
+vec3 solid(vec4 color) {
+  return color.rgb / max(color.a, 0.001);
+}
+
+vec2 inside(vec2 p) {
+  return clamp(p, u_bounds.xy, u_bounds.zw);
+}
+
+vec3 sceneAt(vec2 p) {
+  return solid(scene.eval(inside(p)));
+}
+"""
+
+/** For Skia itself, which hands the shader its blurred backdrops. */
+internal const val LAYERS = """
+uniform shader body;
+uniform shader wide;
+
+vec3 bodyAt(vec2 p) {
+  return solid(body.eval(inside(p)));
+}
+
+vec3 wideAt(vec2 p) {
+  return solid(wide.eval(inside(p)));
+}
+
+// Two rings of six taps in the wide blur.
+vec3 spillAt(vec2 p) {
+  vec3 sum = vec3(0.0);
+  for (int i = 0; i < 6; i++) {
+    float angle = float(i) * HALF_PI / 1.5;
+    float next = angle + HALF_PI / 3.0;
+    sum += wideAt(p + 0.75 * SPILL_SIGMA * u_scale * vec2(cos(angle), sin(angle)));
+    sum += wideAt(p + 1.77 * SPILL_SIGMA * u_scale * vec2(cos(next), sin(next)));
+  }
+  return sum / 12.0;
+}
+"""
+
+/** For Android, where a shader gets one picture. */
+internal const val TAPS = """
+${TAPS}"""
+
+internal const val BODY = """
+${BODY}
+vec4 main(vec2 p) {
+  return glass(p);
+}
+"""
+`)
+
+// Flutter: one file per recipe, blurred in the shader because a backdrop filter gets one picture
+for (const [name, head] of Object.entries(HEADS)) {
+  emit(`ports/flutter/shaders/${snake(camel(name))}.frag`, `// ${NOTE_SHADER}
+#version 460 core
+#include <flutter/runtime_effect.glsl>
+precision highp float;
+
+uniform vec2 u_size;
+uniform vec4 u_rect;
+uniform vec4 u_tint;
+uniform float u_radius;
+uniform float u_smoothing;
+uniform float u_scale;
+uniform sampler2D u_scene;
+out vec4 fragColor;
+
+${head}
+vec3 texelAt(vec2 p) {
+  vec2 uv = clamp(p, vec2(0.5), u_size - 0.5) / u_size;
+#ifdef IMPELLER_TARGET_OPENGLES
+  uv.y = 1.0 - uv.y;
+#endif
+  return texture(u_scene, uv).rgb;
+}
+
+// Flutter does not interpolate the picture behind a filter. The blurs can do without.
+vec3 sceneAt(vec2 p) {
+  vec2 corner = floor(p - 0.5) + 0.5;
+  vec2 f = p - corner;
+  return mix(mix(texelAt(corner), texelAt(corner + vec2(1.0, 0.0)), f.x),
+    mix(texelAt(corner + vec2(0.0, 1.0)), texelAt(corner + vec2(1.0, 1.0)), f.x), f.y);
+}
+
+${TAPS.replace('sceneAt', 'texelAt')}
+${BODY}
+void main() {
+  fragColor = glass(FlutterFragCoord().xy);
+}
+`)
+}
+
+// Godot: canvas item shaders on a copy of the screen
+for (const [name, head] of Object.entries(HEADS)) {
+  emit(`ports/godot/addons/glassform/${snake(camel(name))}.gdshader`, `// ${NOTE_SHADER}
+shader_type canvas_item;
+render_mode unshaded;
+
+uniform sampler2D screen : hint_screen_texture, repeat_disable, filter_linear;
+uniform vec2 panel_size;
+uniform float corner_radius;
+uniform float corner_smoothing = 0.6;
+uniform vec4 panel_tint;
+// Where the control's corner lies on the screen (0 to 1), and how far one unit to the right of it.
+varying flat vec2 v_origin;
+varying flat vec2 v_unit;
+
+#define SCREEN vec2(textureSize(screen, 0))
+#define u_scale length(v_unit * SCREEN)
+#define u_rect vec4(v_origin * SCREEN, panel_size * u_scale)
+#define u_radius (corner_radius * u_scale)
+#define u_smoothing corner_smoothing
+#define u_tint panel_tint
+
+${head}
+vec3 sceneAt(vec2 p) {
+  return textureLod(screen, p / SCREEN, 0.0).rgb;
+}
+
+${TAPS}
+${BODY}
+void vertex() {
+  mat4 to_clip = SCREEN_MATRIX * CANVAS_MATRIX * MODEL_MATRIX;
+  v_origin = 0.5 * (to_clip * vec4(0.0, 0.0, 0.0, 1.0)).xy + 0.5;
+  v_unit = 0.5 * (to_clip * vec4(1.0, 0.0, 0.0, 0.0)).xy;
+}
+
+void fragment() {
+  COLOR = glass(FRAGCOORD.xy);
+}
+`)
+}
+
+// Bevy: GLSL that naga translates. Bevy's pictures are linear, the recipe is not.
+for (const [name, head] of Object.entries(HEADS)) {
+  emit(`crates/glassform-bevy/src/shaders/${snake(camel(name))}.frag`, `// ${NOTE_SHADER}
+#version 450
+layout(set = 0, binding = 0) uniform texture2D u_picture;
+layout(set = 0, binding = 1) uniform sampler u_sampler;
+layout(set = 0, binding = 2) uniform Glass {
+  vec4 u_rect;
+  vec4 u_tint;
+  float u_radius;
+  float u_smoothing;
+  float u_scale;
+};
+layout(location = 0) out vec4 o_color;
+
+${head}
+vec3 toSrgb(vec3 c) {
+  vec3 low = clamp(c, vec3(0.0), vec3(1.0));
+  return mix(1.055 * pow(low, vec3(1.0 / 2.4)) - 0.055, 12.92 * low, step(low, vec3(0.0031308)));
+}
+
+vec3 toLinear(vec3 c) {
+  return mix(pow((c + 0.055) / 1.055, vec3(2.4)), c / 12.92, step(c, vec3(0.04045)));
+}
+
+vec3 sceneAt(vec2 p) {
+  return toSrgb(textureLod(sampler2D(u_picture, u_sampler), p / vec2(textureSize(sampler2D(u_picture, u_sampler), 0)), 0.0).rgb);
+}
+
+${TAPS}
+${BODY}
+void main() {
+  vec4 picture = texelFetch(sampler2D(u_picture, u_sampler), ivec2(gl_FragCoord.xy), 0);
+  vec4 color = glass(gl_FragCoord.xy);
+  o_color = picture;
+  if (color.a > 0.002) {
+    o_color = vec4(toLinear(color.rgb + (1.0 - color.a) * toSrgb(picture.rgb)), max(picture.a, color.a));
+  }
+}
+`)
+}
+
 if (stale.length) {
   console.error(`out of date: ${stale.join(', ')}\nrun: pnpm build && node scripts/export-recipe.mjs`)
   process.exit(1)

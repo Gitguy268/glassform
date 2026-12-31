@@ -1,0 +1,117 @@
+name: Toolkits
+
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - 'ports/**'
+      - 'crates/glassform-bevy/**'
+      - 'spec/**'
+      - 'Package.swift'
+      - 'fidelity/score.mjs'
+      - '.github/workflows/toolkits.yml'
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: toolkits-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  swift:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: swift build -c release
+      - name: Compile for iOS
+        run: xcodebuild build -quiet -scheme Glassform -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/ios" CODE_SIGNING_ALLOWED=NO
+
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: 9.9.4
+      - name: Draw the scenes on the desktop, also with the shader for Android
+        working-directory: ports/compose
+        run: |
+          gradle desktop:scenes -Pout=/tmp/compose
+          GLASSFORM_ANDROID_SHADER=1 gradle desktop:scenes -Pout=/tmp/android
+      - name: Compile for Android
+        working-directory: ports/compose
+        run: gradle android:assembleRelease
+      - run: pnpm install --frozen-lockfile
+      - run: node fidelity/score.mjs --images compose=/tmp/compose,android=/tmp/android --min-ssim 0.95
+
+  flutter:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.50.1
+      - working-directory: ports/flutter
+        run: flutter pub get && flutter analyze
+      - working-directory: ports/flutter/example
+        run: flutter test --enable-impeller
+        env:
+          GLASSFORM_OUT: /tmp/flutter
+      - run: pnpm install --frozen-lockfile
+      - run: node fidelity/score.mjs --images flutter=/tmp/flutter --min-ssim 0.95
+
+  godot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install Godot and a software OpenGL driver
+        run: |
+          curl -fsSLo /tmp/godot.zip https://github.com/godotengine/godot/releases/download/4.8-stable/Godot_v4.8-stable_linux.x86_64.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          sudo apt-get update -q
+          sudo apt-get install -qy xvfb libgl1-mesa-dri libxcursor1 libxinerama1 libxi6 libxrandr2
+      - name: Draw the scenes
+        run: |
+          godot=/tmp/godot/Godot_v4.8-stable_linux.x86_64
+          $godot --path ports/godot --headless --import
+          xvfb-run -a $godot --path ports/godot --rendering-method gl_compatibility --audio-driver Dummy --script test/scenes.gd -- "$PWD/fidelity" /tmp/glass
+      - run: pnpm install --frozen-lockfile
+      - run: node fidelity/score.mjs --images godot=/tmp/glass --min-ssim 0.95
+
+  bevy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: crates/glassform-bevy
+    steps:
+      - uses: actions/checkout@v7
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
