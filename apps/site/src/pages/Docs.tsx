@@ -2,7 +2,7 @@ export default function Docs() {
   return (
     <div className="page">
       <h1>Docs</h1>
-      <p className="lede">Six packages, one look. Pick the layer that matches what is behind your glass.</p>
+      <p className="lede">One look for every layer of a web page. Vue, Svelte, Solid, Angular and Tailwind, other programming languages, apps and games are on the <a href="#/languages">Languages page</a>.</p>
 
       <div className="table-wrap">
         <table>

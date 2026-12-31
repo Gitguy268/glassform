@@ -4,6 +4,7 @@
 
 - `crates/glassform`: a Rust engine and command that draw the same glass onto images.
 - `bindings`: the Rust engine for C, C++, Python, Go, C#, Java, Ruby, PHP and Zig. The rolling release has the C library and Python wheels.
+- Site: a Languages page with an example for each of them, and their scores on the Fidelity page.
 - `ports`: glass for SwiftUI, Compose (desktop and Android), Flutter and Godot, and `crates/glassform-bevy` for Bevy. They share one shader, `spec/glass.frag`.
 - `@glassform/vue`, `svelte`, `solid` and `angular`: glass over ordinary page content as a component, directive, attachment or ref.
 - `@glassform/tailwind` and `@glassform/css/glass.css`: glass as plain CSS classes, without JavaScript and without the lens.

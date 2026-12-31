@@ -2,9 +2,9 @@
 
 # glassform
 
-Liquid glass for the web, in every browser.
+Liquid glass for every browser, and for apps, games and images in other languages.
 
-[Live site](https://gitguy268.github.io/glassform/) · [Vercel mirror](https://glassform-ten.vercel.app) · [Playground](https://gitguy268.github.io/glassform/#/playground) · [Docs](https://gitguy268.github.io/glassform/#/docs) · [Fidelity](#how-close-to-native) · [Install](#install)
+[Live site](https://gitguy268.github.io/glassform/) · [Vercel mirror](https://glassform-ten.vercel.app) · [Playground](https://gitguy268.github.io/glassform/#/playground) · [Docs](https://gitguy268.github.io/glassform/#/docs) · [Languages](https://gitguy268.github.io/glassform/#/languages) · [Fidelity](#how-close-to-native) · [Install](#install)
 
 [![CI](https://github.com/Gitguy268/glassform/actions/workflows/ci.yml/badge.svg)](https://github.com/Gitguy268/glassform/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
@@ -15,7 +15,7 @@ Liquid glass for the web, in every browser.
 
 </div>
 
-glassform renders Apple-style liquid glass on the web: a lens that bends what is behind it toward the rim, a bright edge facing the light, a soft one facing away, a gentle lift of the colours underneath, and shapes that melt together when they come close. It runs on WebGPU where the browser has an adapter, on WebGL2 everywhere else, and as plain CSS over ordinary pages.
+glassform renders Apple-style liquid glass on the web: a lens that bends what is behind it toward the rim, a bright edge facing the light, a soft one facing away, a gentle lift of the colours underneath, and shapes that melt together when they come close. It runs on WebGPU where the browser has an adapter, on WebGL2 everywhere else, and as plain CSS over ordinary pages. The same measured recipe also drives a Rust engine with bindings for eight languages, and ports for SwiftUI, Compose, Flutter, Godot and Bevy.
 
 I built it on [liquid-dom](https://github.com/AndrewPrifer/liquid-dom) by Andras Prifer, which is WebGPU-only and needs a Chrome flag for DOM content. glassform adds the WebGL2 backend, works with the HTML-in-Canvas API that now ships in Chromium, adds fallbacks for Firefox and Safari, SwiftUI-style materials, a CSS tier, and a harness that measures the result against native SwiftUI glass.
 
@@ -35,14 +35,46 @@ Images, video, canvases and Three.js or React Three Fiber scenes refract in ever
 | --- | --- |
 | [`@glassform/react`](packages/react) | You write React. `LiquidCanvas` for GPU glass, `GlassSurface` for glass over page content. |
 | [`@glassform/css`](packages/css) | Glass over an ordinary page without a framework: `glass(el)` or `<glass-surface>`. |
+| [`@glassform/vue`](packages/vue), [`svelte`](packages/svelte), [`solid`](packages/solid), [`angular`](packages/angular) | Glass over page content in one of these frameworks. |
+| [`@glassform/tailwind`](packages/tailwind) | Tailwind utilities such as `glass` and `glass-tint-blue-500/60`, without JavaScript or a lens. |
 | [`@glassform/core`](packages/core) | Imperative scene graph, `Renderer` (WebGPU and WebGL2), materials and content sources. |
 | [`@glassform/three`](packages/three) | You render a Three.js scene and want glass over it. |
 | [`@glassform/r3f`](packages/r3f) | React Three Fiber. |
 | [`@glassform/layout`](packages/layout) | SwiftUI-style layout with no renderer attached. |
 
+## Other languages
+
+Each folder has a readme with its own install steps and a tested example. The [Languages page](https://gitguy268.github.io/glassform/#/languages) shows them side by side.
+
+| For | Folder | What you get |
+| --- | --- | --- |
+| Rust | [`crates/glassform`](crates/glassform) | Glass drawn onto an image, on the CPU; also a command |
+| C and C++ | [`bindings/c`](bindings/c) | The Rust engine as a library with a CMake example |
+| Python | [`bindings/python`](bindings/python) | The Rust engine for Pillow, NumPy and bytes |
+| Go | [`bindings/go`](bindings/go) | The Rust engine as WebAssembly, no C compiler |
+| C# | [`bindings/dotnet`](bindings/dotnet) | The Rust engine for .NET |
+| Java 22+ | [`bindings/java`](bindings/java) | The Rust engine for `BufferedImage` and bytes |
+| Ruby, PHP, Zig | [`ruby`](bindings/ruby), [`php`](bindings/php), [`zig`](bindings/zig) | The Rust engine for bytes |
+| SwiftUI | [`ports/swift`](ports/swift) | Apple's own glass on macOS 26, iOS 26 and newer, the same look in Metal before that |
+| Compose | [`ports/compose`](ports/compose) | A modifier for the desktop and Android 13+ |
+| Flutter | [`ports/flutter`](ports/flutter) | A widget; the lens needs Impeller |
+| Godot 4 | [`ports/godot`](ports/godot) | A control node |
+| Bevy 0.20 | [`crates/glassform-bevy`](crates/glassform-bevy) | A component for UI nodes |
+
+All languages that draw onto an image take the same scene:
+
+```python
+import glassform
+from PIL import Image
+
+photo = Image.open("photo.png")
+scene = {"shapes": [{"x": 40, "y": 60, "w": 240, "h": 80, "tint": "#0a84ff"}]}
+glassform.render(photo, scene).save("out.png")
+```
+
 ## Install
 
-The packages are not on npm yet, so build them from this repository. You need Node.js 22+ and pnpm 10.
+For the web packages, build them from this repository; they are not on npm yet. You need Node.js 22+ and pnpm 10.
 
 ```sh
 git clone https://github.com/Gitguy268/glassform.git
@@ -108,6 +140,19 @@ The [`fidelity/`](fidelity) folder measures the difference with Apple's own glas
 | Safari (WebKit) | WebGPU | 0.992 | 0.50 | 95.8 % |
 | Chromium | CSS tier | 0.965 | 1.32 | 82.7 % |
 | Chromium | CSS tier, SVG filter off | 0.910 | 3.15 | 68.3 % |
+| Chromium | CSS classes, Tailwind | 0.902 | 3.42 | 63.6 % |
+
+| Outside the browser | Mean SSIM | Mean ΔE2000 | Pixels under ΔE 2 |
+| --- | --- | --- | --- |
+| Rust and the languages that call it | 0.992 | 0.49 | 95.9 % |
+| SwiftUI before macOS 26 | 0.993 | 0.48 | 96.3 % |
+| Compose on the desktop | 0.993 | 0.51 | 95.6 % |
+| Compose for Android, shader run on the desktop | 0.990 | 0.55 | 94.3 % |
+| Godot | 0.990 | 0.54 | 94.3 % |
+| Flutter | 0.989 | 0.56 | 93.9 % |
+| Bevy | 0.989 | 0.59 | 92.7 % |
+
+The app and game ports draw one shape per element, so their scores leave out the scene with melting shapes.
 
 Measured on 2026-12-31 against macOS 27.2.1; macOS 27.3.1 draws the same scenes the same way. A ΔE2000 around 1 is the smallest colour difference most people can see side by side. The worst GPU scene averages 1.04 (a light card over high-contrast stripes) and the best 0.10.
 
@@ -138,14 +183,20 @@ The first version reported SSIM 0.941. Its reference captures came from an inact
 | CSS tier with reduced transparency and reduced motion | Chromium | pass |
 | WebGL2 vs WebGPU parity | Chromium with WebGPU | pass |
 | Fidelity against native SwiftUI glass, 41 scenes | all four, vs macOS 27.2.1 captures | SSIM 0.992, ΔE 0.50 |
-| Site pages load without console errors | Chromium with WebGPU, Firefox, WebKit | pass |
+| Site pages load without console errors | same four | pass |
+| Vue, Svelte, Solid, Angular, Tailwind and plain classes | same four | pass |
+| Rust engine, C, C++, Python, Go, C#, Java, Ruby, PHP, Zig: 41 scenes within 1 of 255 levels of Rust, bad input gives an error | macOS, Linux in CI; Windows in CI for C, C++, Python, Go, C# and Java | pass |
+| SwiftUI, Compose, Flutter, Godot, Bevy: 40 scenes against native glass | M4 Mac; in CI also Compose and Godot on Linux, and Flutter | SSIM 0.989 or higher |
+| Compile for iOS and Android | CI | pass |
 
 ## Not tested
 
 | What | Why |
 | --- | --- |
 | Real Safari and Firefox `backdrop-filter` rendering | Playwright's WebKit and Firefox screenshots leave it out; the CSS tier is checked by computed style there, and scored in Chromium with the SVG filter off |
-| iOS and Android browsers | no devices in the test setup |
+| iOS and Android, in browsers and with the SwiftUI, Compose and Flutter ports | no devices in the test setup, so speed on phones is unknown |
+| SwiftUI port on a real system before macOS 26 | the fallback was forced on macOS 27 |
+| Angular before version 22 | not installed in the tests |
 | Windows and Linux GPUs | tests ran on an Apple M4 Mac |
 | WebGPU and Firefox WebGL2 in CI | GitHub's runners have no GPU, so CI skips those tests (with a stated reason); they run locally |
 
@@ -169,12 +220,16 @@ Html nodes get their pixels in one of four ways: live DOM through HTML-in-Canvas
 
 | Path | What |
 | --- | --- |
-| `packages/*` | the six libraries |
-| `apps/site` | the site: showcase, playground, CSS tier, 3D, fidelity, docs |
+| `packages/*` | the web packages |
+| `crates/*` | the Rust engine, its C interface and the Bevy port |
+| `bindings/*` | the Rust engine in other languages |
+| `ports/*` | SwiftUI, Compose, Flutter and Godot |
+| `spec/` | the recipe as JSON, test values and the shader of the ports, written by `scripts/export-recipe.mjs` |
+| `apps/site` | the site: showcase, playground, CSS tier, 3D, languages, fidelity, docs |
 | `demo/*` | smaller examples from liquid-dom (minimal, blending, Three.js) |
 | `fidelity/` | native reference app, scenes, scorer |
 | `e2e/` | Playwright tests and test pages |
-| `scripts/` | generated artwork and README media |
+| `scripts/` | generated artwork, README media and recipe files |
 
 </details>
 
